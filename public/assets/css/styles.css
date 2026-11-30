@@ -12,6 +12,13 @@ a:hover { text-decoration: underline; }
 .brand small { color: var(--muted); display: block; font-size: .58rem; letter-spacing: .03em; text-transform: none; }
 .main-nav { align-items: center; display: flex; gap: 24px; font-size: .88rem; }
 .main-nav a { color: var(--ink); }
+.nav-dropdown { position: relative; }
+.nav-dropdown-toggle { align-items: center; background: transparent; border: 0; color: var(--ink); cursor: pointer; display: flex; font: inherit; font-weight: 700; gap: 7px; padding: 8px 0; }
+.nav-dropdown-toggle span { color: var(--wine); font-size: 1.1rem; line-height: 1; }
+.nav-dropdown-menu { background: var(--white); border: 1px solid var(--line); box-shadow: 0 12px 28px rgba(51, 16, 30, .14); display: none; gap: 2px; min-width: 220px; padding: 8px; position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; }
+.nav-dropdown.is-open .nav-dropdown-menu { display: grid; }
+.nav-dropdown-menu a { color: var(--ink); display: block; font-size: .84rem; padding: 10px 12px; white-space: nowrap; }
+.nav-dropdown-menu a:hover, .nav-dropdown-menu a:focus-visible { background: #f5edef; color: var(--wine); text-decoration: none; }
 .nav-register, .nav-logout { border-bottom: 2px solid var(--gold); padding-bottom: 3px; }
 .user-chip { color: var(--muted) !important; font-size: .84rem; }.user-chip:hover { color: var(--wine) !important; text-decoration: underline; }
 .page-shell { margin: 0 auto; max-width: 1220px; min-height: calc(100vh - 150px); padding: 60px clamp(20px, 5vw, 76px); }

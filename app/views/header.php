@@ -3,20 +3,23 @@ require_once __DIR__ . '/../auth.php';
 $user = currentUser();
 $flash = consumeFlash();
 $pageTitle = $pageTitle ?? 'CATT';
-$userPanelUrl = $user ? match ($user['rol']) {
-        'estudiante'   => 'panelAlumno.php',
-        'profesor'     => 'panelProfesor.php',
-        'miembroCatt'  => 'panelMiembroCatt.php',
-        'admin'        => 'panelAdmin.php',
-        default        => 'calendario.php',
+$rolPrincipal = strtolower((string) ($user['rol'] ?? ''));
+$rolesUsuario = is_array($user['roles'] ?? null)
+    ? array_map(static fn ($rol): string => strtolower((string) $rol), $user['roles'])
+    : [];
+$esCatt = in_array($rolPrincipal, ['miembrocatt', 'catt', 'jefeacademia'], true)
+    || (bool) array_intersect($rolesUsuario, ['miembrocatt', 'catt', 'jefeacademia']);
+$esAlumno = in_array('estudiante', $rolesUsuario, true);
+$esDirectorOSinodal = (bool) array_intersect($rolesUsuario, ['director', 'sinodal']);
+$esProfesorSeguimiento = in_array('profesor_seguimiento', $rolesUsuario, true);
+$userPanelUrl = $user ? match ($rolPrincipal) {
+        'estudiante' => 'panelAlumno.php',
+        'profesor', 'director', 'sinodal', 'profesor_seguimiento' => 'panelProfesor.php',
+        'miembrocatt', 'catt', 'jefeacademia' => 'panelMiembroCatt.php',
+        'admin' => 'panelAdmin.php',
+        default => 'calendario.php',
     }
     : 'calendario.php';
-$rolesFormulario1 = ['estudiante', 'director', 'sinodal', 'profesor_seguimiento', 'miembroCatt', 'jefeAcademia'];
-$puedeUsarFormulario1 = $user && array_intersect($user['roles'] ?? [], $rolesFormulario1);
-$rolesAcuse = ['estudiante', 'director', 'sinodal', 'profesor_seguimiento', 'miembroCatt', 'jefeAcademia'];
-$puedeUsarAcuse = $user && array_intersect($user['roles'] ?? [], $rolesAcuse);
-$rolesSeguimiento = ['estudiante', 'profesor_seguimiento', 'miembroCatt', 'jefeAcademia'];
-$puedeUsarSeguimiento = $user && array_intersect($user['roles'] ?? [], $rolesSeguimiento);
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -38,13 +41,54 @@ $puedeUsarSeguimiento = $user && array_intersect($user['roles'] ?? [], $rolesSeg
     <nav class="main-nav" id="main-nav" aria-label="Navegación principal">
         <?php if ($user): ?>
             <a href="calendario.php">Calendario</a>
-            <?php if (($user['rol'] ?? '') === 'miembroCatt'): ?>
-                <a href="panelMiembroCatt.php?modal=revisiones">Autorizar TT</a>
-                <a href="panelMiembroCatt.php?modal=numero_tt">Liberar TT</a>
+            <?php if ($esCatt): ?>
+                <div class="nav-dropdown" data-nav-dropdown>
+                    <button class="nav-dropdown-toggle" type="button" aria-expanded="false" aria-controls="nav-catt-menu">Gestión CATT <span aria-hidden="true">⌄</span></button>
+                    <div class="nav-dropdown-menu" id="nav-catt-menu">
+                        <a href="panelMiembroCatt.php">Panel CATT</a>
+                        <a href="panelMiembroCatt.php?modal=revisiones">Autorizar TT</a>
+                        <a href="panelMiembroCatt.php?modal=numero_tt">Liberar TT</a>
+                        <a href="panelMiembroCatt.php?modal=asignar_academicos">Asignar Director y Seguimiento</a>
+                    </div>
+                </div>
+                <div class="nav-dropdown" data-nav-dropdown>
+                    <button class="nav-dropdown-toggle" type="button" aria-expanded="false" aria-controls="nav-catt-formularios-menu">Formularios <span aria-hidden="true">⌄</span></button>
+                    <div class="nav-dropdown-menu" id="nav-catt-formularios-menu">
+                        <a href="formulario1.php">Formulario 1</a>
+                        <a href="acuseReporteTecnico.php">Acuse final</a>
+                        <a href="seguimientoTT.php">Seguimiento TT</a>
+                    </div>
+                </div>
             <?php endif; ?>
-            <?php if ($puedeUsarFormulario1): ?><a href="formulario1.php">Formulario 1</a><?php endif; ?>
-            <?php if ($puedeUsarAcuse): ?><a href="acuseReporteTecnico.php">Acuse final</a><?php endif; ?>
-            <?php if ($puedeUsarSeguimiento): ?><a href="seguimientoTT.php">Seguimiento TT</a><?php endif; ?>
+            <?php if (!$esCatt && $esAlumno): ?>
+                <div class="nav-dropdown" data-nav-dropdown>
+                    <button class="nav-dropdown-toggle" type="button" aria-expanded="false" aria-controls="nav-alumno-menu">Mis Trámites <span aria-hidden="true">⌄</span></button>
+                    <div class="nav-dropdown-menu" id="nav-alumno-menu">
+                        <a href="formulario1.php">Formulario 1</a>
+                        <a href="acuseReporteTecnico.php">Acuse final</a>
+                        <a href="seguimientoTT.php">Seguimiento TT</a>
+                    </div>
+                </div>
+            <?php endif; ?>
+            <?php if (!$esCatt && $esDirectorOSinodal): ?>
+                <div class="nav-dropdown" data-nav-dropdown>
+                    <button class="nav-dropdown-toggle" type="button" aria-expanded="false" aria-controls="nav-revisiones-menu">Firmas y Revisiones <span aria-hidden="true">⌄</span></button>
+                    <div class="nav-dropdown-menu" id="nav-revisiones-menu">
+                        <a href="formulario1.php">Formulario 1</a>
+                        <a href="acuseReporteTecnico.php">Acuse final</a>
+                    </div>
+                </div>
+            <?php endif; ?>
+            <?php if (!$esCatt && $esProfesorSeguimiento): ?>
+                <div class="nav-dropdown" data-nav-dropdown>
+                    <button class="nav-dropdown-toggle" type="button" aria-expanded="false" aria-controls="nav-seguimiento-menu">Seguimiento y Firmas <span aria-hidden="true">⌄</span></button>
+                    <div class="nav-dropdown-menu" id="nav-seguimiento-menu">
+                        <a href="seguimientoTT.php">Seguimiento TT</a>
+                        <a href="formulario1.php">Formulario 1</a>
+                        <a href="acuseReporteTecnico.php">Acuse final</a>
+                    </div>
+                </div>
+            <?php endif; ?>
             <a href="directorio.php">Directorio académico</a>
             <a class="user-chip" href="<?= e($userPanelUrl) ?>" title="Abrir mi panel"><?= e(fullName($user)) ?></a>
             <a class="nav-logout" href="logout.php">Salir</a>

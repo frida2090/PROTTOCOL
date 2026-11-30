@@ -93,6 +93,10 @@ input[type="checkbox"], input[type="radio"] { min-height: 0; }
     .main-nav.is-open { display: flex; }
     .main-nav a, .main-nav .user-chip { border-top: 1px solid var(--line); display: block; padding: 13px 4px; }
     .main-nav .user-chip { display: block; }
+    .main-nav .nav-dropdown { border-top: 1px solid var(--line); }
+    .main-nav .nav-dropdown-toggle { justify-content: space-between; padding: 13px 4px; text-align: left; width: 100%; }
+    .main-nav .nav-dropdown-menu { border: 0; box-shadow: none; gap: 0; min-width: 0; padding: 0 0 0 14px; position: static; }
+    .main-nav .nav-dropdown-menu a { border-top: 1px solid var(--line); padding: 11px 4px; white-space: normal; }
     .nav-register, .nav-logout { border-bottom: 0; padding-bottom: 13px; }
     .feature-grid { grid-template-columns: 1fr; }
     .team-form-fields { grid-template-columns: 1fr; }
