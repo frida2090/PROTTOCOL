@@ -15,6 +15,37 @@ if($user['rol'] !== 'miembroCatt') {
     redirect('login.php');
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['formulario'] ?? '') === 'asignar_academicos') {
+    try {
+        if (!csrfValid()) {
+            throw new DomainException('La sesión expiró. Vuelve a abrir la lista e intenta de nuevo.');
+        }
+        $ttId = (int) ($_POST['tt_id'] ?? 0);
+        $directoresPost = $_POST['directores'] ?? [];
+        $directorIds = is_array($directoresPost)
+            ? array_values(array_filter(array_map('intval', $directoresPost), static fn (int $id): bool => $id > 0))
+            : [];
+        $profesorSeguimientoId = (int) ($_POST['profesor_seguimiento_id'] ?? 0);
+        if ($ttId < 1) {
+            throw new DomainException('Selecciona un Trabajo Terminal válido.');
+        }
+
+        asignarAcademicosATt(
+            database(),
+            $ttId,
+            $directorIds,
+            $profesorSeguimientoId,
+            (int) $user['id']
+        );
+        flash('success', 'Se guardaron las asignaciones del director y del profesor de seguimiento.');
+    } catch (DomainException $exception) {
+        flash('error', $exception->getMessage());
+    } catch (Throwable $exception) {
+        flash('error', 'No fue posible guardar las asignaciones. Intenta de nuevo.');
+    }
+    redirect('panelMiembroCatt.php?modal=asignar_academicos');
+}
+
 // Registro de dictámenes emitidos por el miembro CATT
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['formulario'] ?? '') === 'dictamen') {
     $tipoDictamen   = trim($_POST['tipo_dictamen'] ?? '');
@@ -227,9 +258,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['formulario'] ?? '') === 'a
 $pageTitle = 'Panel del Miembro · CATT';
 require __DIR__ . '/../app/views/header.php';
 $modal = $_GET['modal'] ?? '';
-$modalPermitido = in_array($modal, ['perfil', 'revisiones', 'formatos', 'equipos', 'numero_tt'], true);
+$modalPermitido = in_array($modal, ['perfil', 'revisiones', 'formatos', 'equipos', 'numero_tt', 'asignar_academicos'], true);
 
-$estudiantesLibres = $directoresDisponibles = $sinodalesDisponibles = $docentesDisponibles = $equiposRegistrados = $protocolosPendientes = [];
+$estudiantesLibres = $directoresDisponibles = $sinodalesDisponibles = $docentesDisponibles = $equiposRegistrados = $protocolosPendientes = $trabajosAcademicos = [];
 $db = database();
 $porRol = static function (string $rol) use ($db): array {
     $query = $db->prepare('SELECT u.UserId, u.Nombre, u.ApellidoPaterno, u.ApellidoMaterno FROM Usuarios u JOIN Usuario_Roles ur ON ur.UserId = u.UserId WHERE ur.Rol = ? ORDER BY u.ApellidoPaterno, u.ApellidoMaterno, u.Nombre');
@@ -265,6 +296,15 @@ if ($modal === 'numero_tt') {
         $protocolosListosTT[] = $pendiente;
     }
 }
+if ($modal === 'asignar_academicos') {
+    foreach (protocolosAceptadosParaAsignarAcademicos($db) as $tt) {
+        $equipoId = (int) $tt['EquipoId'];
+        $tt['docentes'] = docentesDeEquipo($db, $equipoId);
+        $tt['directoresDisponibles'] = directoresElegiblesParaEquipo($db, $equipoId);
+        $tt['profesoresSeguimientoDisponibles'] = profesoresSeguimientoElegiblesParaEquipo($db, $equipoId);
+        $trabajosAcademicos[] = $tt;
+    }
+}
 $protocolosConDictamenes = protocolosRevisados($db);
 
 $query = database()->prepare("SELECT c.fecha, c.fecha_fin, c.actividad, c.descripcion FROM calendario c WHERE COALESCE(c.fecha_fin, c.fecha) >= CURRENT_DATE AND (c.tipo_tt IS NULL OR EXISTS (SELECT 1 FROM calendario_participante cp WHERE cp.calendario_id = c.id AND cp.UserId = ?)) ORDER BY c.fecha ASC LIMIT 3");
@@ -273,7 +313,7 @@ $proximasFechas = $query->fetchAll();
 $protocolosPendientesCount = (int) database()->query("SELECT COUNT(*) FROM Formatos_Subidos fs JOIN Catalogo_Formatos cf ON cf.TipoFormatoId = fs.TipoFormatoId AND cf.Clave = 'Protocolo' WHERE fs.Status = 'Pendiente'")->fetchColumn();
 ?>
 <div class="dashboard-container">
-    <?php renderSidebar('inicio'); ?>
+    <?php renderSidebar($modal === 'equipos' ? 'equipos' : ($modal === 'asignar_academicos' ? 'asignar_academicos' : 'inicio')); ?>
 
     <main class="dashboard-main">
         <header class="dashboard-topbar">
@@ -483,6 +523,88 @@ $protocolosPendientesCount = (int) database()->query("SELECT COUNT(*) FROM Forma
                             <label for="fecha-presentacion-<?= (int) $pendiente['EquipoId'] ?>">Fecha de presentación</label>
                             <input type="date" id="fecha-presentacion-<?= (int) $pendiente['EquipoId'] ?>" name="fecha_presentacion" required>
                             <button class="button button-primary" type="submit"<?= !$pendiente['profesoresSeguimientoDisponibles'] || count($sinodalesDelEquipo) !== 3 ? ' disabled' : '' ?>>Autorizar y liberar TT</button>
+                        </form>
+                    </article>
+                <?php endforeach; ?>
+            <?php endif; ?>
+        </section>
+    <?php elseif ($modal === 'asignar_academicos'): ?>
+        <section class="dashboard-modal-content modal-wide" aria-labelledby="modal-asignar-academicos-title">
+            <button class="modal-close" type="button" data-close-modal aria-label="Cerrar">×</button>
+            <p class="eyebrow">Asignación académica</p><h2 id="modal-asignar-academicos-title">Asignar Director y Seguimiento</h2>
+            <?php if (!$trabajosAcademicos): ?>
+                <div class="empty-modal">
+                    <span>—</span>
+                    <h3>No hay TT aceptados pendientes de asignación</h3>
+                    <p>Aquí aparecen los Trabajos Terminales con protocolo aceptado y exactamente tres sinodales asignados.</p>
+                </div>
+            <?php else: ?>
+                <p class="modal-intro">Asigna uno o dos directores y un profesor de seguimiento. Los sinodales deben estar asignados previamente al equipo.</p>
+                <?php foreach ($trabajosAcademicos as $tt): ?>
+                    <?php
+                    $directoresActuales = array_values(array_filter(
+                        $tt['docentes'],
+                        static fn (array $docente): bool => $docente['Rol'] === 'director'
+                    ));
+                    $directorPrincipalActual = (int) ($directoresActuales[0]['UserId'] ?? 0);
+                    $segundoDirectorActual = (int) ($directoresActuales[1]['UserId'] ?? 0);
+                    $nombreProfesorActual = trim(implode(' ', array_filter([
+                        $tt['ProfesorNombre'],
+                        $tt['ProfesorApellidoPaterno'],
+                        $tt['ProfesorApellidoMaterno'],
+                    ])));
+                    ?>
+                    <article class="protocol-pending">
+                        <header class="protocol-pending-head">
+                            <div>
+                                <strong><?= e($tt['NumeroTT'] . ' · ' . $tt['Titulo']) ?></strong>
+                                <small><?= e($tt['TipoTT']) ?> · Equipo #<?= (int) $tt['EquipoId'] ?></small>
+                            </div>
+                            <span class="status-chip status-chip--aprobado">Aceptado</span>
+                        </header>
+                        <ul class="protocol-pending-people">
+                            <li><strong>Sinodales asignados:</strong>
+                                <?= e(implode(', ', array_map(
+                                    'nombreDeUsuario',
+                                    array_values(array_filter($tt['docentes'], static fn (array $docente): bool => $docente['Rol'] === 'sinodal'))
+                                )) ?: '—') ?>
+                            </li>
+                            <li><strong>Director actual:</strong> <?= e(isset($directoresActuales[0]) ? nombreDeUsuario($directoresActuales[0]) : 'Sin asignar') ?></li>
+                            <li><strong>Segundo director actual:</strong> <?= e(isset($directoresActuales[1]) ? nombreDeUsuario($directoresActuales[1]) : 'Sin asignar') ?></li>
+                            <li><strong>Profesor de seguimiento actual:</strong> <?= e($nombreProfesorActual !== '' ? $nombreProfesorActual : 'Sin asignar') ?></li>
+                        </ul>
+                        <form method="post" class="modal-form">
+                            <?= csrfField() ?>
+                            <input type="hidden" name="formulario" value="asignar_academicos">
+                            <input type="hidden" name="tt_id" value="<?= (int) $tt['TT_id'] ?>">
+                            <label for="director-<?= (int) $tt['TT_id'] ?>">Director</label>
+                            <select id="director-<?= (int) $tt['TT_id'] ?>" name="directores[]" required>
+                                <option value="">Selecciona un director</option>
+                                <?php foreach ($tt['directoresDisponibles'] as $director): ?>
+                                    <option value="<?= (int) $director['UserId'] ?>"<?= (int) $director['UserId'] === $directorPrincipalActual ? ' selected' : '' ?>><?= e(nombreDeUsuario($director)) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <label for="co-director-<?= (int) $tt['TT_id'] ?>">Segundo director / co-director (opcional)</label>
+                            <select id="co-director-<?= (int) $tt['TT_id'] ?>" name="directores[]">
+                                <option value="">Sin segundo director</option>
+                                <?php foreach ($tt['directoresDisponibles'] as $director): ?>
+                                    <option value="<?= (int) $director['UserId'] ?>"<?= (int) $director['UserId'] === $segundoDirectorActual ? ' selected' : '' ?>><?= e(nombreDeUsuario($director)) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <label for="profesor-academico-<?= (int) $tt['TT_id'] ?>">Profesor de Seguimiento</label>
+                            <select id="profesor-academico-<?= (int) $tt['TT_id'] ?>" name="profesor_seguimiento_id" required>
+                                <option value="">Selecciona un profesor</option>
+                                <?php foreach ($tt['profesoresSeguimientoDisponibles'] as $profesor): ?>
+                                    <option value="<?= (int) $profesor['UserId'] ?>"<?= (int) $profesor['UserId'] === (int) $tt['profesor_seguimiento_id'] ? ' selected' : '' ?>><?= e(nombreDeUsuario($profesor)) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <?php if (!$tt['directoresDisponibles']): ?>
+                                <p class="field-hint">No hay usuarios disponibles con rol de director para este equipo.</p>
+                            <?php endif; ?>
+                            <?php if (!$tt['profesoresSeguimientoDisponibles']): ?>
+                                <p class="field-hint">No hay usuarios disponibles con rol de profesor de seguimiento para este equipo.</p>
+                            <?php endif; ?>
+                            <button class="button button-primary" type="submit"<?= !$tt['directoresDisponibles'] || !$tt['profesoresSeguimientoDisponibles'] ? ' disabled' : '' ?>>Guardar asignación</button>
                         </form>
                     </article>
                 <?php endforeach; ?>

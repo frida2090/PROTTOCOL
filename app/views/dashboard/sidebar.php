@@ -25,6 +25,7 @@ function roleMenuItems(string $role): array
             'perfil' => ['label' => 'Datos personales', 'url' => 'panelMiembroCatt.php?modal=perfil'],
             'revisiones' => ['label' => 'Revisiones asignadas', 'url' => 'panelMiembroCatt.php?modal=revisiones'],
             'equipos' => ['label' => 'Asignar equipos TT', 'url' => 'panelMiembroCatt.php?modal=equipos'],
+            'asignar_academicos' => ['label' => 'Asignar Director y Seguimiento', 'url' => 'panelMiembroCatt.php?modal=asignar_academicos'],
             'calendario' => ['label' => 'Calendario', 'url' => 'calendario.php'],
             'actividad' => ['label' => 'Nueva Actividad', 'url' => 'calendario.php#nueva-actividad']
         ],

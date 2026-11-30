@@ -154,6 +154,187 @@ function profesoresSeguimientoElegiblesParaEquipo(PDO $db, int $equipoId): array
     return $query->fetchAll();
 }
 
+function directoresElegiblesParaEquipo(PDO $db, int $equipoId): array
+{
+    $query = $db->prepare(
+        "SELECT u.UserId, u.Nombre, u.ApellidoPaterno, u.ApellidoMaterno "
+        . 'FROM Usuarios u '
+        . "JOIN Usuario_Roles ur ON ur.UserId = u.UserId AND ur.Rol = 'director' "
+        . 'WHERE NOT EXISTS ('
+        . 'SELECT 1 FROM Equipo_Asignacion ea '
+        . "WHERE ea.EquipoId = ? AND ea.UserId = u.UserId AND ea.Rol <> 'director'"
+        . ') '
+        . 'ORDER BY u.ApellidoPaterno, u.ApellidoMaterno, u.Nombre'
+    );
+    $query->execute([$equipoId]);
+    return $query->fetchAll();
+}
+
+function protocolosAceptadosParaAsignarAcademicos(PDO $db): array
+{
+    $query = $db->query(
+        'SELECT tt.TT_id, tt.EquipoId, tt.NumeroTT, tt.TipoTT, tt.Titulo, tt.profesor_seguimiento_id, '
+        . 'u.Nombre AS ProfesorNombre, u.ApellidoPaterno AS ProfesorApellidoPaterno, '
+        . 'u.ApellidoMaterno AS ProfesorApellidoMaterno '
+        . 'FROM TT tt LEFT JOIN Usuarios u ON u.UserId = tt.profesor_seguimiento_id '
+        . 'WHERE EXISTS ('
+        . 'SELECT 1 FROM Formatos_Subidos fs '
+        . 'JOIN Catalogo_Formatos cf ON cf.TipoFormatoId = fs.TipoFormatoId AND cf.Clave = \'Protocolo\' '
+        . "WHERE fs.EquipoId = tt.EquipoId AND fs.Status IN ('Aprobado', 'AprobadoSinodales') "
+        . 'AND fs.FormatoId = ('
+        . 'SELECT MAX(fs_ultimo.FormatoId) FROM Formatos_Subidos fs_ultimo '
+        . 'JOIN Catalogo_Formatos cf_ultimo ON cf_ultimo.TipoFormatoId = fs_ultimo.TipoFormatoId '
+        . "WHERE fs_ultimo.EquipoId = tt.EquipoId AND cf_ultimo.Clave = 'Protocolo'"
+        . ')'
+        . ') '
+        . "AND (SELECT COUNT(*) FROM Equipo_Asignacion ea JOIN Usuario_Roles ur ON ur.UserId = ea.UserId AND ur.Rol = 'sinodal' "
+        . "WHERE ea.EquipoId = tt.EquipoId AND ea.Rol = 'sinodal') = 3 "
+        . 'ORDER BY tt.NumeroTT'
+    );
+    return $query->fetchAll();
+}
+
+function asignarAcademicosATt(
+    PDO $db,
+    int $ttId,
+    array $directorIds,
+    int $profesorSeguimientoId,
+    int $asignadorId
+): void {
+    $directorIds = array_values(array_filter(
+        array_map('intval', $directorIds),
+        static fn (int $id): bool => $id > 0
+    ));
+    if (!$directorIds || count($directorIds) > 2 || $profesorSeguimientoId < 1) {
+        throw new DomainException('Selecciona un director, opcionalmente un segundo director y un profesor de seguimiento.');
+    }
+    if (count(array_unique($directorIds)) !== count($directorIds)) {
+        throw new DomainException('Selecciona personas distintas para el director y el segundo director.');
+    }
+    if (count(array_unique(array_merge($directorIds, [$profesorSeguimientoId]))) !== count($directorIds) + 1) {
+        throw new DomainException('El profesor de seguimiento y los directores deben ser personas distintas.');
+    }
+
+    $placeholdersDirectores = implode(', ', array_fill(0, count($directorIds), '?'));
+    $db->beginTransaction();
+    try {
+        $ttQuery = $db->prepare('SELECT EquipoId FROM TT WHERE TT_id = ? FOR UPDATE');
+        $ttQuery->execute([$ttId]);
+        $equipoId = $ttQuery->fetchColumn();
+        if ($equipoId === false) {
+            throw new DomainException('El Trabajo Terminal seleccionado no existe.');
+        }
+        $equipoId = (int) $equipoId;
+
+        $protocoloQuery = $db->prepare(
+            'SELECT fs.Status FROM Formatos_Subidos fs '
+            . 'JOIN Catalogo_Formatos cf ON cf.TipoFormatoId = fs.TipoFormatoId AND cf.Clave = \'Protocolo\' '
+            . 'WHERE fs.EquipoId = ? ORDER BY fs.FormatoId DESC LIMIT 1 FOR UPDATE'
+        );
+        $protocoloQuery->execute([$equipoId]);
+        if (!in_array($protocoloQuery->fetchColumn(), ['Aprobado', 'AprobadoSinodales'], true)) {
+            throw new DomainException('El protocolo debe estar aceptado antes de asignar sus académicos.');
+        }
+
+        $sinodalesQuery = $db->prepare(
+            "SELECT ea.UserId FROM Equipo_Asignacion ea "
+            . "JOIN Usuario_Roles ur ON ur.UserId = ea.UserId AND ur.Rol = 'sinodal' "
+            . "WHERE ea.EquipoId = ? AND ea.Rol = 'sinodal' FOR UPDATE"
+        );
+        $sinodalesQuery->execute([$equipoId]);
+        if (count($sinodalesQuery->fetchAll()) !== 3) {
+            throw new DomainException('El protocolo debe tener exactamente tres sinodales asignados.');
+        }
+
+        $directoresQuery = $db->prepare(
+            "SELECT UserId FROM Usuario_Roles WHERE Rol = 'director' AND UserId IN ({$placeholdersDirectores}) FOR UPDATE"
+        );
+        $directoresQuery->execute($directorIds);
+        if (count($directoresQuery->fetchAll()) !== count($directorIds)) {
+            throw new DomainException('Todos los directores seleccionados deben tener el rol de director.');
+        }
+
+        $profesorQuery = $db->prepare(
+            "SELECT UserId FROM Usuario_Roles WHERE UserId = ? AND Rol = 'profesor_seguimiento' FOR UPDATE"
+        );
+        $profesorQuery->execute([$profesorSeguimientoId]);
+        if ($profesorQuery->fetchColumn() === false) {
+            throw new DomainException('El usuario seleccionado no tiene el rol de profesor de seguimiento.');
+        }
+
+        $asignacionesIds = array_merge($directorIds, [$profesorSeguimientoId]);
+        $placeholdersAsignaciones = implode(', ', array_fill(0, count($asignacionesIds), '?'));
+        $asignacionesQuery = $db->prepare(
+            "SELECT UserId, Rol FROM Equipo_Asignacion WHERE EquipoId = ? AND UserId IN ({$placeholdersAsignaciones}) FOR UPDATE"
+        );
+        $asignacionesQuery->execute(array_merge([$equipoId], $asignacionesIds));
+        $rolesEsperados = array_fill_keys($directorIds, 'director');
+        $rolesEsperados[$profesorSeguimientoId] = 'seguimiento';
+        foreach ($asignacionesQuery->fetchAll() as $asignacion) {
+            if ($asignacion['Rol'] !== $rolesEsperados[(int) $asignacion['UserId']]) {
+                throw new DomainException('Un docente seleccionado ya tiene otro rol asignado en este equipo.');
+            }
+        }
+
+        $vinculoQuery = $db->prepare(
+            'SELECT COUNT(*) FROM EmpleadoEquipo WHERE UserId = ? AND EquipoId = ?'
+        );
+        $totalEquiposQuery = $db->prepare('SELECT COUNT(*) FROM EmpleadoEquipo WHERE UserId = ?');
+        foreach ($asignacionesIds as $docenteId) {
+            $vinculoQuery->execute([$docenteId, $equipoId]);
+            if ((int) $vinculoQuery->fetchColumn() > 0) {
+                continue;
+            }
+            $totalEquiposQuery->execute([$docenteId]);
+            if ((int) $totalEquiposQuery->fetchColumn() >= MAX_EQUIPOS_POR_DOCENTE) {
+                throw new DomainException('Un docente seleccionado ya alcanzó el máximo de ' . MAX_EQUIPOS_POR_DOCENTE . ' equipos.');
+            }
+        }
+
+        $anterioresQuery = $db->prepare(
+            "SELECT UserId FROM Equipo_Asignacion WHERE EquipoId = ? AND Rol IN ('director', 'seguimiento') FOR UPDATE"
+        );
+        $anterioresQuery->execute([$equipoId]);
+        $anteriores = array_map('intval', $anterioresQuery->fetchAll(PDO::FETCH_COLUMN));
+        $db->prepare(
+            "DELETE FROM Equipo_Asignacion WHERE EquipoId = ? AND Rol IN ('director', 'seguimiento')"
+        )->execute([$equipoId]);
+
+        $insertarAsignacion = $db->prepare(
+            'INSERT INTO Equipo_Asignacion (EquipoId, UserId, Rol, AsignadoPorUserId) VALUES (?, ?, ?, ?)'
+        );
+        foreach ($directorIds as $directorId) {
+            $insertarAsignacion->execute([$equipoId, $directorId, 'director', $asignadorId]);
+        }
+        $insertarAsignacion->execute([$equipoId, $profesorSeguimientoId, 'seguimiento', $asignadorId]);
+
+        $vincularDocente = $db->prepare('INSERT IGNORE INTO EmpleadoEquipo (UserId, EquipoId) VALUES (?, ?)');
+        foreach ($asignacionesIds as $docenteId) {
+            $vincularDocente->execute([$docenteId, $equipoId]);
+        }
+
+        $asignacionesNuevas = array_fill_keys($asignacionesIds, true);
+        $limpiarVinculo = $db->prepare(
+            'DELETE FROM EmpleadoEquipo WHERE UserId = ? AND EquipoId = ? '
+            . 'AND NOT EXISTS (SELECT 1 FROM Equipo_Asignacion WHERE UserId = ? AND EquipoId = ?)'
+        );
+        foreach ($anteriores as $anteriorId) {
+            if (!isset($asignacionesNuevas[$anteriorId])) {
+                $limpiarVinculo->execute([$anteriorId, $equipoId, $anteriorId, $equipoId]);
+            }
+        }
+
+        $db->prepare('UPDATE TT SET profesor_seguimiento_id = ? WHERE TT_id = ?')
+            ->execute([$profesorSeguimientoId, $ttId]);
+        $db->commit();
+    } catch (Throwable $exception) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        throw $exception;
+    }
+}
+
 // Evaluaciones de sinodales de un formato (dictamen, observaciones, fecha).
 function agregarRespuestasEvaluaciones(PDO $db, array $evaluaciones): array
 {
