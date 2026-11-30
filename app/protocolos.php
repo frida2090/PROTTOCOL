@@ -138,6 +138,22 @@ function sinodalesElegiblesParaEquipo(PDO $db, int $equipoId): array
     return $query->fetchAll();
 }
 
+function profesoresSeguimientoElegiblesParaEquipo(PDO $db, int $equipoId): array
+{
+    $query = $db->prepare(
+        'SELECT u.UserId, u.Nombre, u.ApellidoPaterno, u.ApellidoMaterno '
+        . 'FROM Usuarios u '
+        . "JOIN Usuario_Roles ur ON ur.UserId = u.UserId AND ur.Rol = 'profesor_seguimiento' "
+        . 'WHERE NOT EXISTS ('
+        . 'SELECT 1 FROM Equipo_Asignacion ea '
+        . "WHERE ea.EquipoId = ? AND ea.UserId = u.UserId AND ea.Rol <> 'seguimiento'"
+        . ') '
+        . 'ORDER BY u.ApellidoPaterno, u.ApellidoMaterno, u.Nombre'
+    );
+    $query->execute([$equipoId]);
+    return $query->fetchAll();
+}
+
 // Evaluaciones de sinodales de un formato (dictamen, observaciones, fecha).
 function agregarRespuestasEvaluaciones(PDO $db, array $evaluaciones): array
 {
@@ -416,11 +432,31 @@ function ttDeEquipo(PDO $db, int $equipoId): ?array
 }
 
 // Asigna el Número de TT a un equipo aprobado por los sinodales.
-function asignarNumeroTT(PDO $db, int $equipoId, string $numeroTT, string $tipoTT, int $cattUserId): array
+function asignarNumeroTT(
+    PDO $db,
+    int $equipoId,
+    string $numeroTT,
+    string $tipoTT,
+    int $cattUserId,
+    int $profesorSeguimientoId,
+    string $fechaPresentacion
+): array
 {
     $numeroTT = strtoupper(trim($numeroTT));
+    $fechaValida = preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaPresentacion) === 1
+        && checkdate(
+            (int) substr($fechaPresentacion, 5, 2),
+            (int) substr($fechaPresentacion, 8, 2),
+            (int) substr($fechaPresentacion, 0, 4)
+        );
     if ($numeroTT === '' || mb_strlen($numeroTT) > 20 || !in_array($tipoTT, ['TT1', 'TT2'], true)) {
         return ['ok' => false, 'mensaje' => 'Captura un número de TT válido y selecciona TT1 o TT2.'];
+    }
+    if ($profesorSeguimientoId < 1) {
+        return ['ok' => false, 'mensaje' => 'Selecciona un profesor de seguimiento.'];
+    }
+    if (!$fechaValida) {
+        return ['ok' => false, 'mensaje' => 'Selecciona una fecha de presentación válida.'];
     }
 
     try {
@@ -436,6 +472,46 @@ function asignarNumeroTT(PDO $db, int $equipoId, string $numeroTT, string $tipoT
             throw new DomainException('Este equipo no está aprobado por los sinodales o ya tiene un número de TT asignado.');
         }
 
+        $sinodales = $db->prepare(
+            "SELECT ea.UserId FROM Equipo_Asignacion ea "
+            . "JOIN Usuario_Roles ur ON ur.UserId = ea.UserId AND ur.Rol = 'sinodal' "
+            . "WHERE ea.EquipoId = ? AND ea.Rol = 'sinodal' FOR UPDATE"
+        );
+        $sinodales->execute([$equipoId]);
+        if (count($sinodales->fetchAll()) !== 3) {
+            throw new DomainException('El TT debe tener exactamente tres sinodales asignados antes de liberarse.');
+        }
+
+        $profesor = $db->prepare(
+            "SELECT UserId FROM Usuario_Roles WHERE UserId = ? AND Rol = 'profesor_seguimiento' FOR UPDATE"
+        );
+        $profesor->execute([$profesorSeguimientoId]);
+        if ($profesor->fetchColumn() === false) {
+            throw new DomainException('Selecciona un usuario con rol de profesor de seguimiento.');
+        }
+
+        $asignacionProfesor = $db->prepare(
+            'SELECT Rol FROM Equipo_Asignacion WHERE EquipoId = ? AND UserId = ? FOR UPDATE'
+        );
+        $asignacionProfesor->execute([$equipoId, $profesorSeguimientoId]);
+        $rolEnEquipo = $asignacionProfesor->fetchColumn();
+        if ($rolEnEquipo !== false && $rolEnEquipo !== 'seguimiento') {
+            throw new DomainException('El profesor de seguimiento no puede tener otro rol en el mismo equipo.');
+        }
+
+        $miembroEquipo = $db->prepare(
+            'SELECT COUNT(*) FROM EmpleadoEquipo WHERE UserId = ? AND EquipoId = ?'
+        );
+        $miembroEquipo->execute([$profesorSeguimientoId, $equipoId]);
+        $yaVinculado = (int) $miembroEquipo->fetchColumn() > 0;
+        if (!$yaVinculado) {
+            $equiposProfesor = $db->prepare('SELECT COUNT(*) FROM EmpleadoEquipo WHERE UserId = ?');
+            $equiposProfesor->execute([$profesorSeguimientoId]);
+            if ((int) $equiposProfesor->fetchColumn() >= MAX_EQUIPOS_POR_DOCENTE) {
+                throw new DomainException('El profesor seleccionado ya alcanzó el máximo de ' . MAX_EQUIPOS_POR_DOCENTE . ' equipos.');
+            }
+        }
+
         $duplicado = $db->prepare('SELECT COUNT(*) FROM TT WHERE NumeroTT = ?');
         $duplicado->execute([$numeroTT]);
         if ((int) $duplicado->fetchColumn() > 0) {
@@ -449,11 +525,50 @@ function asignarNumeroTT(PDO $db, int $equipoId, string $numeroTT, string $tipoT
             throw new DomainException('El equipo ya no existe.');
         }
 
-        $db->prepare('INSERT INTO TT (NumeroTT, TipoTT, Titulo, Descripcion, EquipoId) VALUES (?, ?, ?, ?, ?)')
-            ->execute([$numeroTT, $tipoTT, $datos['TituloProtocolo'], $datos['Descripcion'], $equipoId]);
+        $asignacionesAnteriores = $db->prepare(
+            "SELECT UserId FROM Equipo_Asignacion WHERE EquipoId = ? AND Rol = 'seguimiento' AND UserId <> ? FOR UPDATE"
+        );
+        $asignacionesAnteriores->execute([$equipoId, $profesorSeguimientoId]);
+        $profesoresAnteriores = $asignacionesAnteriores->fetchAll(PDO::FETCH_COLUMN);
+        $db->prepare(
+            "DELETE FROM Equipo_Asignacion WHERE EquipoId = ? AND Rol = 'seguimiento' AND UserId <> ?"
+        )->execute([$equipoId, $profesorSeguimientoId]);
+        $limpiarVinculosAnteriores = $db->prepare(
+            'DELETE FROM EmpleadoEquipo WHERE EquipoId = ? AND UserId = ? '
+            . 'AND NOT EXISTS (SELECT 1 FROM Equipo_Asignacion WHERE EquipoId = ? AND UserId = ?)'
+        );
+        foreach ($profesoresAnteriores as $profesorAnteriorId) {
+            $limpiarVinculosAnteriores->execute([
+                $equipoId,
+                (int) $profesorAnteriorId,
+                $equipoId,
+                (int) $profesorAnteriorId,
+            ]);
+        }
+
+        if ($rolEnEquipo === false) {
+            $db->prepare(
+                'INSERT INTO Equipo_Asignacion (EquipoId, UserId, Rol, AsignadoPorUserId) VALUES (?, ?, ?, ?)'
+            )->execute([$equipoId, $profesorSeguimientoId, 'seguimiento', $cattUserId]);
+        }
+        $db->prepare('INSERT IGNORE INTO EmpleadoEquipo (UserId, EquipoId) VALUES (?, ?)')
+            ->execute([$profesorSeguimientoId, $equipoId]);
+
+        $db->prepare(
+            "INSERT INTO TT (NumeroTT, TipoTT, Titulo, Descripcion, Status, EquipoId, fecha_presentacion, profesor_seguimiento_id) "
+            . "VALUES (?, ?, ?, ?, 'En Desarrollo', ?, ?, ?)"
+        )->execute([
+            $numeroTT,
+            $tipoTT,
+            $datos['TituloProtocolo'],
+            $datos['Descripcion'],
+            $equipoId,
+            $fechaPresentacion,
+            $profesorSeguimientoId,
+        ]);
 
         $db->commit();
-        return ['ok' => true, 'mensaje' => "Número de {$tipoTT} {$numeroTT} asignado correctamente."];
+        return ['ok' => true, 'mensaje' => "TT {$numeroTT} autorizado y liberado con profesor de seguimiento y fecha de presentación asignados."];
     } catch (DomainException $exception) {
         if (isset($db) && $db->inTransaction()) {
             $db->rollBack();

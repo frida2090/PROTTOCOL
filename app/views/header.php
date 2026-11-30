@@ -38,6 +38,10 @@ $puedeUsarSeguimiento = $user && array_intersect($user['roles'] ?? [], $rolesSeg
     <nav class="main-nav" id="main-nav" aria-label="Navegación principal">
         <?php if ($user): ?>
             <a href="calendario.php">Calendario</a>
+            <?php if (($user['rol'] ?? '') === 'miembroCatt'): ?>
+                <a href="panelMiembroCatt.php?modal=revisiones">Autorizar TT</a>
+                <a href="panelMiembroCatt.php?modal=numero_tt">Liberar TT</a>
+            <?php endif; ?>
             <?php if ($puedeUsarFormulario1): ?><a href="formulario1.php">Formulario 1</a><?php endif; ?>
             <?php if ($puedeUsarAcuse): ?><a href="acuseReporteTecnico.php">Acuse final</a><?php endif; ?>
             <?php if ($puedeUsarSeguimiento): ?><a href="seguimientoTT.php">Seguimiento TT</a><?php endif; ?>

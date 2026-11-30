@@ -149,17 +149,32 @@ CREATE TABLE Equipo_Asignacion (
 CREATE TABLE TT(
     TT_id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     NumeroTT VARCHAR(20) NOT NULL UNIQUE,
-    TipoTT ENUM('TT1', 'TT2') NULL,
+    TipoTT ENUM('TT1', 'TT2', 'TT-R') NOT NULL DEFAULT 'TT1',
     Titulo VARCHAR(100) NOT NULL,
     Descripcion TEXT NOT NULL,
     Status ENUM('En Desarrollo', 'Concluido', 'Baja') NOT NULL DEFAULT 'En Desarrollo',
     EquipoId INT UNSIGNED NOT NULL UNIQUE,
+    profesor_seguimiento_id INT UNSIGNED NULL,
     fecha_presentacion DATE NULL,
     CONSTRAINT fk_tt_equipo 
         FOREIGN KEY (EquipoId) REFERENCES Equipo_TT(EquipoId)
         ON UPDATE CASCADE
-        ON DELETE RESTRICT -- Impide borrar un equipo por error si ya existe un TT asociado
+        ON DELETE RESTRICT, -- Impide borrar un equipo por error si ya existe un TT asociado
+    CONSTRAINT fk_tt_profesor_seguimiento
+        FOREIGN KEY (profesor_seguimiento_id) REFERENCES Usuarios(UserId)
+        ON UPDATE CASCADE
+        ON DELETE SET NULL
 );
+
+UPDATE TT tt
+JOIN Equipo_Asignacion ea ON ea.EquipoId = tt.EquipoId AND ea.Rol = 'seguimiento'
+SET tt.profesor_seguimiento_id = ea.UserId
+WHERE tt.profesor_seguimiento_id IS NULL;
+
+INSERT IGNORE INTO Usuario_Roles (UserId, Rol)
+SELECT DISTINCT UserId, 'profesor_seguimiento'
+FROM Equipo_Asignacion
+WHERE Rol = 'seguimiento';
 
 CREATE TABLE Formulario1 (
     Formulario1Id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -209,6 +224,58 @@ CREATE TABLE Formulario1_Firma (
         FOREIGN KEY (UserId) REFERENCES Usuarios(UserId)
         ON UPDATE CASCADE
         ON DELETE RESTRICT
+);
+
+CREATE TABLE firmas_documentos (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    usuario_id INT UNSIGNED NOT NULL,
+    rol ENUM('estudiante', 'director', 'sinodal', 'profesor_seguimiento') NOT NULL,
+    tipo_formulario VARCHAR(50) NOT NULL,
+    formulario_id INT UNSIGNED NOT NULL,
+    firma_pdf_path VARCHAR(255) NOT NULL,
+    firma_png_path VARCHAR(255) NOT NULL,
+    fecha_carga DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_firmas_documentos_formulario (tipo_formulario, formulario_id),
+    INDEX idx_firmas_documentos_usuario (usuario_id),
+    CONSTRAINT fk_firmas_documentos_usuario
+        FOREIGN KEY (usuario_id) REFERENCES Usuarios(UserId)
+        ON UPDATE CASCADE
+        ON DELETE RESTRICT
+);
+
+CREATE TABLE solicitudes_actualizacion_tt (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    tt_id INT UNSIGNED NOT NULL,
+    solicitante_user_id INT UNSIGNED NOT NULL,
+    fecha_solicitud DATE NOT NULL,
+    titulo_actual VARCHAR(100) NOT NULL,
+    titulo_nuevo VARCHAR(100) NULL,
+    movimientos JSON NOT NULL,
+    alumno_no_boleta VARCHAR(10) NULL,
+    alumno_plan ENUM('ISC 2009', 'ISC 2020', 'LCD', 'IIA') NULL,
+    alumno_nombre VARCHAR(160) NULL,
+    director_user_id INT UNSIGNED NULL,
+    director_nombre VARCHAR(160) NULL,
+    ciclo_aplazamiento VARCHAR(30) NULL,
+    ciclo_reactivacion VARCHAR(30) NULL,
+    ciclo_baja VARCHAR(30) NULL,
+    estado ENUM('pendiente_firmas', 'en_revision_catt', 'aprobado', 'rechazado') NOT NULL DEFAULT 'pendiente_firmas',
+    observaciones_catt TEXT NULL,
+    creada_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    actualizada_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_solicitudes_actualizacion_tt_estado (tt_id, estado),
+    CONSTRAINT fk_solicitudes_actualizacion_tt
+        FOREIGN KEY (tt_id) REFERENCES TT(TT_id)
+        ON UPDATE CASCADE
+        ON DELETE RESTRICT,
+    CONSTRAINT fk_solicitudes_actualizacion_solicitante
+        FOREIGN KEY (solicitante_user_id) REFERENCES Usuarios(UserId)
+        ON UPDATE CASCADE
+        ON DELETE RESTRICT,
+    CONSTRAINT fk_solicitudes_actualizacion_director
+        FOREIGN KEY (director_user_id) REFERENCES Usuarios(UserId)
+        ON UPDATE CASCADE
+        ON DELETE SET NULL
 );
 
 CREATE TABLE acuses_reporte_tecnico (
@@ -530,4 +597,16 @@ FROM (
   UNION ALL SELECT '2027-02-15', NULL, 'Entrega de dictámenes reestructurados (TTR)', NULL
 ) datos
 JOIN Usuarios u ON u.Email = 'profesor@catt.local';
+
+CREATE TABLE migraciones (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    archivo VARCHAR(255) NOT NULL UNIQUE,
+    ejecutada_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+INSERT INTO migraciones (archivo)
+VALUES
+    ('20261124_actualizacion_esquema_tt.sql'),
+    ('20261124_02_agregar_rol_profesor_seguimiento.sql'),
+    ('20261130_agregar_tipo_tt.sql');
 

@@ -236,6 +236,11 @@ $estadoClases = [
                 <?php endforeach; ?>
             </ul>
         </section>
+    <?php elseif ($esCatt && $acuse === null): ?>
+        <section class="form-panel wide-panel formulario1-list">
+            <h2>Acuses para revisión</h2>
+            <p>Aún no hay acuses pendientes ni revisados.</p>
+        </section>
     <?php endif; ?>
 </section>
 <script>

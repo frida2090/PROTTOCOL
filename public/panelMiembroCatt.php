@@ -68,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['formulario'] ?? '') === 'a
         $equipoId = (int) $formato['EquipoId'];
 
         $marcas = implode(', ', array_fill(0, count($sinodales), '?'));
-        $rolQuery = $connection->prepare("SELECT DISTINCT u.UserId FROM Usuarios u JOIN Usuario_Roles ur ON ur.UserId = u.UserId AND ur.Rol = 'sinodal' WHERE u.UserId IN ({$marcas}) FOR UPDATE");
+        $rolQuery = $connection->prepare("SELECT UserId FROM Usuario_Roles WHERE Rol = 'sinodal' AND UserId IN ({$marcas}) FOR UPDATE");
         $rolQuery->execute($sinodales);
         if (count($rolQuery->fetchAll()) !== 3) {
             throw new DomainException('Algún seleccionado no existe o no tiene el rol de sinodal.');
@@ -193,6 +193,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['formulario'] ?? '') === 'a
     $equipoId = (int) ($_POST['equipo_id'] ?? 0);
     $numeroTT = trim($_POST['numero_tt'] ?? '');
     $tipoTT = trim($_POST['tipo_tt'] ?? '');
+    $profesorSeguimientoId = (int) ($_POST['profesor_seguimiento_id'] ?? 0);
+    $fechaPresentacion = trim($_POST['fecha_presentacion'] ?? '');
 
     try {
         if (!csrfValid()) {
@@ -201,7 +203,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['formulario'] ?? '') === 'a
         if ($equipoId < 1) {
             throw new DomainException('Selecciona un protocolo válido.');
         }
-        $resultado = asignarNumeroTT(database(), $equipoId, $numeroTT, $tipoTT, (int) $user['id']);
+        $resultado = asignarNumeroTT(
+            database(),
+            $equipoId,
+            $numeroTT,
+            $tipoTT,
+            (int) $user['id'],
+            $profesorSeguimientoId,
+            $fechaPresentacion
+        );
         if (!$resultado['ok']) {
             throw new DomainException($resultado['mensaje']);
         }
@@ -251,6 +261,7 @@ if ($modal === 'numero_tt') {
         $equipoId = (int) $pendiente['EquipoId'];
         $pendiente['integrantes'] = integrantesDeEquipo($db, $equipoId);
         $pendiente['docentes'] = docentesDeEquipo($db, $equipoId);
+        $pendiente['profesoresSeguimientoDisponibles'] = profesoresSeguimientoElegiblesParaEquipo($db, $equipoId);
         $protocolosListosTT[] = $pendiente;
     }
 }
@@ -447,7 +458,9 @@ $protocolosPendientesCount = (int) database()->query("SELECT COUNT(*) FROM Forma
                         <p class="protocol-pending-desc"><?= e($pendiente['Descripcion']) ?></p>
                         <ul class="protocol-pending-people">
                             <li><strong>Integrantes:</strong> <?= e(implode(', ', array_map(static fn (array $i): string => nombreDeUsuario($i) . ($i['EsRepresentante'] ? ' (representante)' : ''), $pendiente['integrantes'])) ?: '—') ?></li>
-                            <li><strong>Directores:</strong> <?= e(implode(', ', array_map(static fn (array $d): string => nombreDeUsuario($d) . ' · ' . etiquetaRolEquipo($d['Rol']), $pendiente['docentes'])) ?: '—') ?></li>
+                            <li><strong>Directores:</strong> <?= e(implode(', ', array_map(static fn (array $d): string => nombreDeUsuario($d) . ' · ' . etiquetaRolEquipo($d['Rol']), array_values(array_filter($pendiente['docentes'], static fn (array $d): bool => $d['Rol'] === 'director')))) ?: '—') ?></li>
+                            <?php $sinodalesDelEquipo = array_values(array_filter($pendiente['docentes'], static fn (array $d): bool => $d['Rol'] === 'sinodal')); ?>
+                            <li><strong>Sinodales asignados:</strong> <?= e(implode(', ', array_map('nombreDeUsuario', $sinodalesDelEquipo)) ?: '—') ?></li>
                         </ul>
                         <form method="post" class="protocol-reject-form">
                             <?= csrfField() ?>
@@ -457,7 +470,19 @@ $protocolosPendientesCount = (int) database()->query("SELECT COUNT(*) FROM Forma
                             <select id="tipo-tt-<?= (int) $pendiente['EquipoId'] ?>" name="tipo_tt" required><option value="">Selecciona el tipo</option><option value="TT1">TT1</option><option value="TT2">TT2</option></select>
                             <label for="numero-tt-<?= (int) $pendiente['EquipoId'] ?>">Número de TT (ej. TT-2026-001)</label>
                             <input type="text" id="numero-tt-<?= (int) $pendiente['EquipoId'] ?>" name="numero_tt" maxlength="20" required placeholder="TT-2026-001">
-                            <button class="button button-primary" type="submit">Asignar número de TT</button>
+                            <label for="profesor-seguimiento-<?= (int) $pendiente['EquipoId'] ?>">Profesor de Seguimiento</label>
+                            <select id="profesor-seguimiento-<?= (int) $pendiente['EquipoId'] ?>" name="profesor_seguimiento_id" required>
+                                <option value="">Selecciona un profesor</option>
+                                <?php foreach ($pendiente['profesoresSeguimientoDisponibles'] as $profesor): ?>
+                                    <option value="<?= (int) $profesor['UserId'] ?>"><?= e(nombreDeUsuario($profesor)) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <?php if (!$pendiente['profesoresSeguimientoDisponibles']): ?>
+                                <p class="field-hint">No hay profesores de seguimiento disponibles para este equipo. Asigna el rol a un docente o revisa sus roles.</p>
+                            <?php endif; ?>
+                            <label for="fecha-presentacion-<?= (int) $pendiente['EquipoId'] ?>">Fecha de presentación</label>
+                            <input type="date" id="fecha-presentacion-<?= (int) $pendiente['EquipoId'] ?>" name="fecha_presentacion" required>
+                            <button class="button button-primary" type="submit"<?= !$pendiente['profesoresSeguimientoDisponibles'] || count($sinodalesDelEquipo) !== 3 ? ' disabled' : '' ?>>Autorizar y liberar TT</button>
                         </form>
                     </article>
                 <?php endforeach; ?>
