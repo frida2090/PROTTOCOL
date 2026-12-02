@@ -1,0 +1,313 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,positioning,fit}
+\usepackage{longtable}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+
+\tikzset{
+    usecase/.style={
+        ellipse,
+        draw=black,
+        fill=white,
+        line width=0.7pt,
+        minimum width=3.5cm,
+        minimum height=1.0cm,
+        text width=3.2cm,
+        align=center,
+        inner sep=2pt,
+        font=\small
+    },
+    association/.style={draw=black,line width=0.6pt},
+    system boundary/.style={draw=black,rectangle,inner sep=8mm,line width=0.8pt},
+    pics/actor/.style args={#1}{
+        code={
+            \draw[line width=0.8pt] (0,0.42) circle (0.13);
+            \draw[line width=0.8pt] (0,0.29) -- (0,-0.15);
+            \draw[line width=0.8pt] (0,0.16) -- (-0.22,-0.02);
+            \draw[line width=0.8pt] (0,0.16) -- (0.22,-0.02);
+            \draw[line width=0.8pt] (0,-0.15) -- (-0.2,-0.48);
+            \draw[line width=0.8pt] (0,-0.15) -- (0.2,-0.48);
+            \node[font=\scriptsize,align=center,text width=1.7cm] at (0,-0.76) {#1};
+        }
+    }
+}
+
+\begin{document}
+
+\begin{center}
+    {\LARGE\bfseries Casos de Uso UML de PROTTOCOL}\\
+    {\large Diagramas y matriz de trazabilidad con las pruebas automatizadas}
+\end{center}
+
+\section*{Alcance y criterio de validación}
+
+Los diagramas representan los flujos que están implementados en \texttt{public/} y \texttt{app/}. Las líneas sólidas son asociaciones entre actores y casos de uso; los rectángulos delimitan el sistema. Los avisos automáticos se muestran por separado de la bandeja y de las acciones de lectura.
+
+En el Acuse de Recibo (Formulario 2), el alumno inicia y consulta el trámite; las firmas y los medios de recepción los registran los directores, sinodales y el profesor de seguimiento asignados. No se representa al alumno subiendo una firma en ese formulario porque el código actual no le solicita esa firma.
+
+La columna de pruebas identifica evidencia de \texttt{tests/run\_tests.php}; cuando una prueba verifica solo un componente (por ejemplo, tipo/tamaño de archivo o esquema) se especifica en la fila o en las notas, sin presentarla como prueba integral del flujo web.
+
+\clearpage
+\section*{Diagrama 1: Gestión de Protocolo, Autorización y Notificaciones}
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm]
+    \coordinate (portAlumno) at (-2.35,3.8);
+    \coordinate (portCatt) at (-2.35,-0.1);
+    \coordinate (portDirector) at (10.45,2.1);
+    \coordinate (portSinodal) at (10.45,0);
+    \coordinate (portProfesor) at (10.45,-2.2);
+
+    \coordinate (pos01) at (1.7,3.8);
+    \coordinate (pos02) at (5.9,3.8);
+    \coordinate (pos03) at (1.7,1.9);
+    \coordinate (pos04) at (5.9,1.9);
+    \coordinate (pos05) at (1.7,0);
+    \coordinate (pos06) at (5.9,0);
+    \coordinate (pos07) at (1.7,-1.9);
+    \coordinate (pos08) at (5.9,-1.9);
+    \coordinate (pos09) at (3.8,-3.8);
+
+    \draw[association] (portAlumno) -- (pos01);
+    \draw[association] (portAlumno) -- (pos08);
+    \draw[association] (portAlumno) -- (pos09);
+    \draw[association] (portCatt) -- (pos02);
+    \draw[association] (portCatt) -- (pos03);
+    \draw[association] (portCatt) -- (pos04);
+    \draw[association] (portCatt) -- (pos06);
+    \draw[association] (portCatt) -- (pos07);
+    \draw[association] (portCatt) -- (pos09);
+    \draw[association] (portDirector) -- (pos07);
+    \draw[association] (portDirector) -- (pos08);
+    \draw[association] (portDirector) -- (pos09);
+    \draw[association] (portSinodal) -- (pos04);
+    \draw[association] (portSinodal) -- (pos05);
+    \draw[association] (portSinodal) -- (pos08);
+    \draw[association] (portSinodal) -- (pos09);
+    \draw[association] (portProfesor) -- (pos06);
+    \draw[association] (portProfesor) -- (pos07);
+    \draw[association] (portProfesor) -- (pos08);
+    \draw[association] (portProfesor) -- (pos09);
+
+    \pic at (portAlumno) {actor={Alumno}};
+    \pic at (portCatt) {actor={CATT}};
+    \pic at (portDirector) {actor={Director}};
+    \pic at (portSinodal) {actor={Sinodal}};
+    \pic at (portProfesor) {actor={Profesor de\\seguimiento}};
+
+    \node[usecase] (uc01) at (pos01) {CU-01\\Enviar o reenviar protocolo};
+    \node[usecase] (uc02) at (pos02) {CU-02\\Crear equipo y asignar docentes iniciales};
+    \node[usecase] (uc03) at (pos03) {CU-03\\Revisar, autorizar o rechazar protocolo};
+    \node[usecase] (uc04) at (pos04) {CU-04\\Asignar tres sinodales};
+    \node[usecase] (uc05) at (pos05) {CU-05\\Evaluar protocolo y emitir dictamen};
+    \node[usecase] (uc06) at (pos06) {CU-06\\Asignar número y liberar TT};
+    \node[usecase] (uc07) at (pos07) {CU-07\\Asignar o actualizar Director y Profesor de Seguimiento};
+    \node[usecase] (uc08) at (pos08) {CU-08\\Consultar protocolo y datos del TT};
+    \node[usecase] (uc09) at (pos09) {CU-09\\Recibir avisos de protocolo y asignaciones};
+
+    \node[system boundary,fit=(uc01)(uc02)(uc03)(uc04)(uc05)(uc06)(uc07)(uc08)(uc09),
+        label={[font=\bfseries]above:{Sistema PROTTOCOL - CATT}}] {};
+\end{tikzpicture}
+\end{center}
+
+\clearpage
+\section*{Diagrama 2: Formularios 1 y 2, Firmas PDF/PNG y Validación CATT}
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm]
+    \coordinate (portAlumno) at (-2.35,3.8);
+    \coordinate (portDirector) at (-2.35,-0.3);
+    \coordinate (portCatt) at (10.45,3.0);
+    \coordinate (portSinodal) at (10.45,0.8);
+    \coordinate (portProfesor) at (10.45,-1.7);
+
+    \coordinate (pos10) at (1.7,3.8);
+    \coordinate (pos11) at (5.9,3.8);
+    \coordinate (pos12) at (1.7,1.9);
+    \coordinate (pos13) at (5.9,1.9);
+    \coordinate (pos14) at (1.7,0);
+    \coordinate (pos15) at (5.9,0);
+    \coordinate (pos16) at (1.7,-1.9);
+    \coordinate (pos17) at (5.9,-1.9);
+    \coordinate (pos23) at (1.7,-3.8);
+    \coordinate (pos24) at (5.9,-3.8);
+
+    \draw[association] (portAlumno) -- (pos10);
+    \draw[association] (portAlumno) -- (pos13);
+    \draw[association] (portAlumno) -- (pos16);
+    \draw[association] (portAlumno) -- (pos17);
+    \draw[association] (portAlumno) -- (pos23);
+    \draw[association] (portAlumno) -- (pos24);
+    \draw[association] (portDirector) -- (pos11);
+    \draw[association] (portDirector) -- (pos14);
+    \draw[association] (portDirector) -- (pos17);
+    \draw[association] (portDirector) -- (pos23);
+    \draw[association] (portDirector) -- (pos24);
+    \draw[association] (portCatt) -- (pos15);
+    \draw[association] (portCatt) -- (pos17);
+    \draw[association] (portCatt) -- (pos23);
+    \draw[association] (portCatt) -- (pos24);
+    \draw[association] (portSinodal) -- (pos11);
+    \draw[association] (portSinodal) -- (pos14);
+    \draw[association] (portSinodal) -- (pos17);
+    \draw[association] (portSinodal) -- (pos23);
+    \draw[association] (portSinodal) -- (pos24);
+    \draw[association] (portProfesor) -- (pos11);
+    \draw[association] (portProfesor) -- (pos14);
+    \draw[association] (portProfesor) -- (pos17);
+    \draw[association] (portProfesor) -- (pos23);
+    \draw[association] (portProfesor) -- (pos24);
+    \draw[dashed,->] (pos11) -- (pos12);
+    \draw[dashed,->] (pos14) -- (pos12);
+
+    \pic at (portAlumno) {actor={Alumno}};
+    \pic at (portDirector) {actor={Director}};
+    \pic at (portCatt) {actor={CATT}};
+    \pic at (portSinodal) {actor={Sinodal}};
+    \pic at (portProfesor) {actor={Profesor de\\seguimiento}};
+
+    \node[usecase] (uc10) at (pos10) {CU-10\\Crear Formulario 1};
+    \node[usecase] (uc11) at (pos11) {CU-11\\Subir firma PDF del Formulario 1};
+    \node[usecase] (uc12) at (pos12) {CU-12\\Validar PDF y generar PNG};
+    \node[usecase] (uc13) at (pos13) {CU-13\\Crear Acuse de Recibo};
+    \node[usecase] (uc14) at (pos14) {CU-14\\Registrar recepción y firma del Acuse};
+    \node[usecase] (uc15) at (pos15) {CU-15\\Validar, aprobar o rechazar Formularios 1 y 2};
+    \node[usecase] (uc16) at (pos16) {CU-16\\Descargar documento aprobado en su periodo permitido};
+    \node[usecase] (uc17) at (pos17) {CU-17\\Recibir avisos de firmas y decisiones CATT};
+    \node[usecase] (uc23) at (pos23) {CU-23\\Abrir notificación y marcarla como leída};
+    \node[usecase] (uc24) at (pos24) {CU-24\\Marcar todas las notificaciones como leídas};
+
+    \node[system boundary,fit=(uc10)(uc11)(uc12)(uc13)(uc14)(uc15)(uc16)(uc17)(uc23)(uc24),
+        label={[font=\bfseries]above:{Sistema PROTTOCOL - CATT}}] {};
+\end{tikzpicture}
+\end{center}
+
+\textbf{Condición de descarga:} el Formulario 1 se descarga tras la aprobación CATT, desde siete días antes de la presentación y con todas las firmas requeridas. El Acuse requiere aprobación y todas las entregas firmadas; su descarga está habilitada durante los siete días previos hasta la fecha de presentación.
+
+\clearpage
+\section*{Diagrama 3: Seguimiento de TT y Asistencias (Formulario 3)}
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm]
+    \coordinate (portProfesor) at (-2.35,2.1);
+    \coordinate (portAlumno) at (-2.35,-1.5);
+    \coordinate (portCatt) at (10.45,0.2);
+
+    \coordinate (pos18) at (1.7,2.1);
+    \coordinate (pos19) at (5.9,2.1);
+    \coordinate (pos20) at (1.7,-0.1);
+    \coordinate (pos21) at (5.9,-0.1);
+    \coordinate (pos22) at (3.8,-2.5);
+
+    \draw[association] (portProfesor) -- (pos18);
+    \draw[association] (portProfesor) -- (pos19);
+    \draw[association] (portProfesor) -- (pos20);
+    \draw[association] (portProfesor) -- (pos21);
+    \draw[association] (portProfesor) -- (pos22);
+    \draw[association] (portAlumno) -- (pos20);
+    \draw[association] (portAlumno) -- (pos21);
+    \draw[association] (portAlumno) -- (pos22);
+    \draw[association] (portCatt) -- (pos21);
+
+    \pic at (portProfesor) {actor={Profesor de\\seguimiento}};
+    \pic at (portAlumno) {actor={Alumno}};
+    \pic at (portCatt) {actor={CATT}};
+
+    \node[usecase] (uc18) at (pos18) {CU-18\\Configurar seguimiento y registrar sesión};
+    \node[usecase] (uc19) at (pos19) {CU-19\\Validar avance acumulado $\leq 100\%$};
+    \node[usecase] (uc20) at (pos20) {CU-20\\Registrar asistencia y firma bilateral};
+    \node[usecase] (uc21) at (pos21) {CU-21\\Consultar o exportar seguimiento TT};
+    \node[usecase] (uc22) at (pos22) {CU-22\\Notificar nueva sesión y asistencia registrada};
+
+    \node[system boundary,fit=(uc18)(uc19)(uc20)(uc21)(uc22),
+        label={[font=\bfseries]above:{Sistema PROTTOCOL - CATT}}] {};
+\end{tikzpicture}
+\end{center}
+
+\clearpage
+\section*{Matriz de trazabilidad y validación}
+
+\small
+\begin{longtable}{|p{0.85cm}|p{2.45cm}|p{2.15cm}|p{3.35cm}|p{1.8cm}|p{2.15cm}|}
+\hline
+\textbf{CU} & \textbf{Caso de uso} & \textbf{Actor(es)} & \textbf{Módulo / archivo PHP} & \textbf{Prueba(s)} & \textbf{Estado}\\
+\hline
+\endfirsthead
+\hline
+\textbf{CU} & \textbf{Caso de uso} & \textbf{Actor(es)} & \textbf{Módulo / archivo PHP} & \textbf{Prueba(s)} & \textbf{Estado}\\
+\hline
+\endhead
+\hline
+\multicolumn{6}{r}{Continúa en la página siguiente}\\
+\endfoot
+\hline
+\endlastfoot
+
+CU-01 & Enviar o reenviar protocolo & Alumno & \texttt{public/tramiteProtocolo.php} & -- & Validación manual\\
+\hline
+CU-02 & Crear equipo y asignar docentes iniciales & CATT & \texttt{app/equipos.php}; \texttt{public/panelMiembroCatt.php} & -- & Validación manual\\
+\hline
+CU-03 & Revisar, autorizar o rechazar protocolo & CATT & \texttt{public/panelMiembroCatt.php} & -- & Validación manual\\
+\hline
+CU-04 & Asignar tres sinodales & CATT; Sinodal & \texttt{public/panelMiembroCatt.php} & -- & Validación manual\\
+\hline
+CU-05 & Evaluar protocolo y emitir dictamen & Sinodal & \texttt{public/evaluarProtocolo.php}; \texttt{app/protocolos.php} & -- & Validación manual\\
+\hline
+CU-06 & Asignar número y liberar TT & CATT; Alumno; Sinodal; Profesor de Seguimiento & \texttt{app/protocolos.php}; \texttt{public/panelMiembroCatt.php} & DB-02 (esquema) & Validación manual\\
+\hline
+CU-07 & Asignar o actualizar Director y Profesor de Seguimiento & CATT; Director; Profesor de Seguimiento & \texttt{app/protocolos.php}; \texttt{public/panelMiembroCatt.php} & DB-01 (esquema) & Validación manual\\
+\hline
+CU-08 & Consultar protocolo y datos del TT & Alumno; Director; Sinodal; Profesor de Seguimiento; CATT & \texttt{public/panelAlumno.php}; \texttt{public/panelProfesor.php}; \texttt{public/panelMiembroCatt.php} & -- & Validación manual\\
+\hline
+CU-09 & Recibir avisos de protocolo y asignaciones & Alumno; CATT; Director; Sinodal; Profesor de Seguimiento & \texttt{app/notificaciones.php}; \texttt{public/tramiteProtocolo.php}; \texttt{public/panelMiembroCatt.php} & NT-01, NT-02 (helper) & Validación manual\\
+\hline
+CU-10 & Crear Formulario 1 & Alumno & \texttt{public/formulario1.php}; \texttt{app/formulario1.php} & -- & Validación manual\\
+\hline
+CU-11 & Subir firma PDF del Formulario 1 & Alumno; Director; Sinodal; Profesor de Seguimiento & \texttt{app/formulario1.php}; \texttt{app/pdf.php} & PDF-02, PDF-03 (archivo) & Validación manual\\
+\hline
+CU-12 & Validar PDF y generar PNG & Alumno; Director; Sinodal; Profesor de Seguimiento & \texttt{app/pdf.php} & PDF-01 & Validado - PASS\\
+\hline
+CU-13 & Crear Acuse de Recibo & Alumno & \texttt{public/acuseReporteTecnico.php}; \texttt{app/acuses\_reporte\_tecnico.php} & -- & Validación manual\\
+\hline
+CU-14 & Registrar recepción y firma del Acuse & Director; Sinodal; Profesor de Seguimiento & \texttt{public/acuseReporteTecnico.php}; \texttt{app/acuses\_reporte\_tecnico.php}; \texttt{app/pdf.php} & F2-01, PDF-02, PDF-03 & Validación manual\\
+\hline
+CU-15 & Validar, aprobar o rechazar Formularios 1 y 2 & CATT & \texttt{app/formulario1.php}; \texttt{app/acuses\_reporte\_tecnico.php}; \texttt{public/formulario1.php}; \texttt{public/acuseReporteTecnico.php} & -- & Validación manual\\
+\hline
+CU-16 & Descargar documento aprobado en periodo permitido & Alumno & \texttt{app/formulario1.php}; \texttt{app/acuses\_reporte\_tecnico.php}; \texttt{public/descargarFormulario1.php}; \texttt{public/descargarAcuseReporteTecnico.php} & F1-01--F1-03, F2-02--F2-03 & Validado - PASS\\
+\hline
+CU-17 & Recibir avisos de firmas y decisiones CATT & Alumno; Director; Sinodal; Profesor de Seguimiento; CATT & \texttt{app/notificaciones.php}; \texttt{app/formulario1.php}; \texttt{app/acuses\_reporte\_tecnico.php} & NT-01, NT-02 (helper) & Validación manual\\
+\hline
+CU-18 & Configurar seguimiento y registrar sesión & Profesor de Seguimiento & \texttt{public/seguimientoTT.php}; \texttt{app/seguimientos\_tt.php} & -- & Validación manual\\
+\hline
+CU-19 & Validar avance acumulado menor o igual a 100\% & Profesor de Seguimiento & \texttt{app/seguimientos\_tt.php} & F3-01, F3-02 & Validado - PASS\\
+\hline
+CU-20 & Registrar asistencia y firma bilateral & Alumno; Profesor de Seguimiento & \texttt{public/seguimientoTT.php}; \texttt{app/seguimientos\_tt.php}; \texttt{app/pdf.php} & F3-03 (fixture) & Validación manual\\
+\hline
+CU-21 & Consultar o exportar seguimiento TT & Alumno; Profesor de Seguimiento; CATT & \texttt{public/seguimientoTT.php}; \texttt{public/descargarSeguimientoTT.php}; \texttt{app/seguimientos\_tt.php} & F3-03 (datos) & Validación manual\\
+\hline
+CU-22 & Notificar nueva sesión y asistencia registrada & Alumno; Profesor de Seguimiento & \texttt{app/seguimientos\_tt.php}; \texttt{app/notificaciones.php} & NT-01, NT-02 (helper) & Validación manual\\
+\hline
+CU-23 & Abrir notificación y marcarla como leída & Todos los roles autenticados & \texttt{app/views/header.php}; \texttt{app/notificaciones.php}; \texttt{public/notificaciones\_accion.php} & NT-01, NT-02 & Validado - PASS\\
+\hline
+CU-24 & Marcar todas las notificaciones como leídas & Todos los roles autenticados & \texttt{app/views/header.php}; \texttt{app/notificaciones.php}; \texttt{public/notificaciones\_accion.php} & -- & Validación manual\\
+\hline
+\end{longtable}
+\normalsize
+
+\section*{Notas de lectura de la matriz}
+
+\begin{itemize}
+    \item \textbf{DB-01} comprueba que exista el rol \texttt{profesor\_seguimiento}; \textbf{DB-02} comprueba que \texttt{TT.fecha\_presentacion} sea de tipo fecha. No son pruebas de los formularios de asignación o liberación.
+    \item \textbf{PDF-01} ejecuta la conversión PDF a PNG y comprueba que el resultado no esté vacío. \textbf{PDF-02} rechaza una extensión que no sea PDF y \textbf{PDF-03} rechaza un archivo mayor a 1 MB.
+    \item \textbf{F1-01--F1-03} comprueban el bloqueo por aprobación y la disponibilidad del Formulario 1 desde siete días antes. \textbf{F2-01} comprueba el medio de entrega; \textbf{F2-02--F2-03} comprueban el bloqueo/apertura de descarga del Acuse según su estado.
+    \item \textbf{F3-01--F3-02} ejercitan la regla de suma del avance. \textbf{F3-03} comprueba las firmas/asistencias presentes en un fixture de base de datos; no invoca el endpoint de carga.
+    \item \textbf{NT-01--NT-02} validan aislamiento de notificaciones entre usuarios, conteo y marcado individual condicionado por propietario. No ejercitan los disparadores automáticos de cada flujo ni el endpoint de marcado masivo; por eso esos casos figuran como validación manual.
+\end{itemize}
+
+\end{document}
