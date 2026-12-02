@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/pdf.php';
+require_once __DIR__ . '/notificaciones.php';
 
 const FORMULARIO1_MAX_FIRMA_BYTES = 1048576;
 
@@ -145,6 +146,14 @@ function formulario1Crear(PDO $db, array $user, array $entrada): int
         foreach ($actores as $actor) {
             $actorInsert->execute([$formularioId, (int) $actor['UserId'], $actor['Rol']]);
         }
+        notificarUsuarios(
+            $db,
+            array_column($actores, 'UserId'),
+            'Formulario 1 pendiente de firmas',
+            'Se creó un Formulario 1 para el TT ' . $tt['NumeroTT'] . '. Carga tu firma en PDF para continuar el trámite.',
+            'accion_requerida',
+            'formulario1.php?id=' . $formularioId
+        );
         $db->commit();
         return $formularioId;
     } catch (Throwable $exception) {
@@ -184,11 +193,22 @@ function formulario1SubirFirma(PDO $db, int $formularioId, array $user, string $
         $db->prepare(
             'UPDATE Formulario1_Firma SET RutaArchivo = ?, RutaArchivoPng = ?, FechaCarga = CURRENT_TIMESTAMP WHERE FirmaId = ?'
         )->execute([$rutasFirma['pdf_relativa'], $rutasFirma['png_relativa'], (int) $signature['FirmaId']]);
-        $db->prepare(
+        $actualizarEstado = $db->prepare(
             "UPDATE Formulario1 SET Estado = 'en_revision_catt' "
             . "WHERE Formulario1Id = ? AND Estado = 'pendiente_firmas' "
             . 'AND NOT EXISTS (SELECT 1 FROM Formulario1_Firma WHERE Formulario1Id = ? AND RutaArchivo IS NULL)'
-        )->execute([$formularioId, $formularioId]);
+        );
+        $actualizarEstado->execute([$formularioId, $formularioId]);
+        if ($actualizarEstado->rowCount() === 1) {
+            notificarUsuarios(
+                $db,
+                usuariosConRoles($db, ['miembroCatt', 'jefeAcademia']),
+                'Formulario 1 listo para revisión',
+                'Todas las firmas del Formulario 1 #' . $formularioId . ' fueron completadas. Ya puede validarse.',
+                'accion_requerida',
+                'formulario1.php?id=' . $formularioId
+            );
+        }
         $db->commit();
     } catch (Throwable $exception) {
         if ($db->inTransaction()) {
@@ -276,9 +296,13 @@ function formulario1Revisar(PDO $db, int $formularioId, string $decision, string
     }
     $db->beginTransaction();
     try {
-        $query = $db->prepare('SELECT Estado FROM Formulario1 WHERE Formulario1Id = ? FOR UPDATE');
+        $query = $db->prepare(
+            'SELECT f.Estado, f.TT_id, tt.fecha_presentacion FROM Formulario1 f '
+            . 'JOIN TT tt ON tt.TT_id = f.TT_id WHERE f.Formulario1Id = ? FOR UPDATE'
+        );
         $query->execute([$formularioId]);
-        if ($query->fetchColumn() !== 'en_revision_catt') {
+        $formulario = $query->fetch();
+        if (!$formulario || $formulario['Estado'] !== 'en_revision_catt') {
             throw new DomainException('El formulario no está listo para revisión de la CATT.');
         }
         $update = $db->prepare(
@@ -287,6 +311,34 @@ function formulario1Revisar(PDO $db, int $formularioId, string $decision, string
         $update->execute([$decision, trim($observaciones) ?: null, $formularioId]);
         if ($update->rowCount() !== 1) {
             throw new DomainException('El formulario cambió de estado. Actualiza la página e intenta de nuevo.');
+        }
+        $alumnosQuery = $db->prepare(
+            'SELECT e.UserId FROM Estudiante e JOIN TT tt ON tt.EquipoId = e.EquipoId WHERE tt.TT_id = ?'
+        );
+        $alumnosQuery->execute([(int) $formulario['TT_id']]);
+        $alumnos = array_map('intval', $alumnosQuery->fetchAll(PDO::FETCH_COLUMN));
+        if ($decision === 'aprobado') {
+            $fechaPresentacion = $formulario['fecha_presentacion'];
+            if ($fechaPresentacion && formulario1FechaDisponible((string) $fechaPresentacion)) {
+                $mensaje = 'La CATT aprobó el Formulario 1 #' . $formularioId . '. Ya puedes descargarlo.';
+            } elseif ($fechaPresentacion) {
+                $liberacion = (new DateTimeImmutable((string) $fechaPresentacion))->modify('-7 days')->format('d/m/Y');
+                $mensaje = 'La CATT aprobó el Formulario 1 #' . $formularioId
+                    . '. Podrás descargarlo a partir del ' . $liberacion . ', siete días antes de tu presentación.';
+            } else {
+                $mensaje = 'La CATT aprobó el Formulario 1 #' . $formularioId
+                    . '. La descarga se habilitará siete días antes de la fecha de presentación cuando esta sea registrada.';
+            }
+            notificarUsuarios($db, $alumnos, 'Formulario 1 aprobado', $mensaje, 'aprobado', 'formulario1.php?id=' . $formularioId);
+        } else {
+            notificarUsuarios(
+                $db,
+                $alumnos,
+                'Formulario 1 rechazado',
+                'La CATT rechazó el Formulario 1 #' . $formularioId . '. Motivo: ' . trim($observaciones),
+                'rechazado',
+                'formulario1.php?id=' . $formularioId
+            );
         }
         $db->commit();
     } catch (Throwable $exception) {

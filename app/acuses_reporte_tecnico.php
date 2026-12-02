@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/pdf.php';
+require_once __DIR__ . '/notificaciones.php';
 
 const ACUSE_TIPOS_TT = ['TT-I', 'TT-II', 'TT-R'];
 const ACUSE_MEDIOS_ENTREGA = [
@@ -87,6 +88,16 @@ function acuseCrear(PDO $db, array $user, int $ttId, string $tipoTT): int
         foreach ($actores as $actor) {
             $insertEntrega->execute([$acuseId, (int) $actor['UserId'], $actor['Rol']]);
         }
+        $alumnosQuery = $db->prepare('SELECT UserId FROM Estudiante WHERE EquipoId = ?');
+        $alumnosQuery->execute([(int) $tt['EquipoId']]);
+        notificarUsuarios(
+            $db,
+            array_merge($alumnosQuery->fetchAll(PDO::FETCH_COLUMN), array_column($actores, 'UserId')),
+            'Acuse de recibo pendiente de firmas',
+            'Se creó el acuse del TT seleccionado. Revisa el trámite y registra tu firma en PDF si te corresponde.',
+            'accion_requerida',
+            'acuseReporteTecnico.php?id=' . $acuseId
+        );
         $db->commit();
         return $acuseId;
     } catch (Throwable $exception) {
@@ -243,14 +254,56 @@ function acuseRevisar(PDO $db, int $acuseId, string $decision, string $observaci
     }
     $db->beginTransaction();
     try {
-        $query = $db->prepare('SELECT estado FROM acuses_reporte_tecnico WHERE id = ? FOR UPDATE');
+        $query = $db->prepare(
+            'SELECT a.estado, a.tt_id, tt.fecha_presentacion FROM acuses_reporte_tecnico a '
+            . 'JOIN TT tt ON tt.TT_id = a.tt_id WHERE a.id = ? FOR UPDATE'
+        );
         $query->execute([$acuseId]);
-        if ($query->fetchColumn() !== 'en_revision_catt') {
+        $acuse = $query->fetch();
+        if (!$acuse || $acuse['estado'] !== 'en_revision_catt') {
             throw new DomainException('El acuse no está listo para revisión de la CATT.');
         }
-        $db->prepare(
+        $update = $db->prepare(
             "UPDATE acuses_reporte_tecnico SET estado = ?, observaciones_catt = ? WHERE id = ? AND estado = 'en_revision_catt'"
-        )->execute([$decision, trim($observaciones) ?: null, $acuseId]);
+        );
+        $update->execute([$decision, trim($observaciones) ?: null, $acuseId]);
+        if ($update->rowCount() !== 1) {
+            throw new DomainException('El acuse cambió de estado. Actualiza la página e intenta de nuevo.');
+        }
+        $alumnosQuery = $db->prepare(
+            'SELECT e.UserId FROM Estudiante e JOIN TT tt ON tt.EquipoId = e.EquipoId WHERE tt.TT_id = ?'
+        );
+        $alumnosQuery->execute([(int) $acuse['tt_id']]);
+        $alumnos = array_map('intval', $alumnosQuery->fetchAll(PDO::FETCH_COLUMN));
+        if ($decision === 'aprobado') {
+            $fechaPresentacion = $acuse['fecha_presentacion'];
+            if ($fechaPresentacion && acuseEnVentanaPresentacion((string) $fechaPresentacion)) {
+                $mensaje = 'La CATT aprobó el acuse #' . $acuseId . '. Ya puedes descargarlo.';
+            } elseif ($fechaPresentacion) {
+                $fechaPresentacion = new DateTimeImmutable((string) $fechaPresentacion);
+                if (new DateTimeImmutable('today') > $fechaPresentacion) {
+                    $mensaje = 'La CATT aprobó el acuse #' . $acuseId
+                        . ', pero la fecha de presentación ya pasó y el portal no permite descargarlo. Contacta a la CATT si necesitas asistencia.';
+                } else {
+                    $liberacion = $fechaPresentacion->modify('-7 days')->format('d/m/Y');
+                    $mensaje = 'La CATT aprobó el acuse #' . $acuseId
+                        . '. Podrás descargarlo a partir del ' . $liberacion . ', dentro de los siete días previos a tu presentación.';
+                }
+            } else {
+                $mensaje = 'La CATT aprobó el acuse #' . $acuseId
+                    . '. La descarga se habilitará en los siete días previos a la fecha de presentación cuando esta sea registrada.';
+            }
+            notificarUsuarios($db, $alumnos, 'Acuse aprobado', $mensaje, 'aprobado', 'acuseReporteTecnico.php?id=' . $acuseId);
+        } else {
+            notificarUsuarios(
+                $db,
+                $alumnos,
+                'Acuse rechazado',
+                'La CATT rechazó el acuse #' . $acuseId . '. Motivo: ' . trim($observaciones),
+                'rechazado',
+                'acuseReporteTecnico.php?id=' . $acuseId
+            );
+        }
         $db->commit();
     } catch (Throwable $exception) {
         if ($db->inTransaction()) {

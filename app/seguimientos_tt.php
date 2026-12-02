@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/pdf.php';
+require_once __DIR__ . '/notificaciones.php';
 
 function seguimientoEsCatt(array $user): bool
 {
@@ -225,6 +226,18 @@ function seguimientoGuardarSesion(PDO $db, int $ttId, array $user, array $entrad
                 number_format($porcentaje, 2, '.', ''),
                 $observaciones ?: null,
             ]);
+            $alumnosQuery = $db->prepare(
+                'SELECT e.UserId FROM Estudiante e JOIN TT tt ON tt.EquipoId = e.EquipoId WHERE tt.TT_id = ?'
+            );
+            $alumnosQuery->execute([$ttId]);
+            notificarUsuarios(
+                $db,
+                $alumnosQuery->fetchAll(PDO::FETCH_COLUMN),
+                'Nueva sesión de seguimiento',
+                'Se registró la sesión ' . $numero . ' para el TT. Confirma tu asistencia y firma el registro.',
+                'accion_requerida',
+                'seguimientoTT.php?id=' . $ttId
+            );
         }
         $db->commit();
     } catch (Throwable $exception) {
@@ -245,8 +258,10 @@ function seguimientoSubirFirmaAsistencia(PDO $db, int $sesionId, array $user, ar
     try {
         $db->beginTransaction();
         $query = $db->prepare(
-            'SELECT s.id, s.asistio_profesor, s.firma_profesor_pdf_path, st.profesor_seguimiento_id '
-            . 'FROM seguimiento_sesiones s JOIN seguimientos_tt st ON st.id = s.seguimiento_id WHERE s.id = ? FOR UPDATE'
+            'SELECT s.id, s.numero_sesion, s.asistio_profesor, s.firma_profesor_pdf_path, '
+            . 'st.profesor_seguimiento_id, st.tt_id, tt.NumeroTT '
+            . 'FROM seguimiento_sesiones s JOIN seguimientos_tt st ON st.id = s.seguimiento_id '
+            . 'JOIN TT tt ON tt.TT_id = st.tt_id WHERE s.id = ? FOR UPDATE'
         );
         $query->execute([$sesionId]);
         $sesion = $query->fetch();
@@ -289,6 +304,19 @@ function seguimientoSubirFirmaAsistencia(PDO $db, int $sesionId, array $user, ar
                     . 'VALUES (?, ?, TRUE, ?, ?, CURRENT_TIMESTAMP)'
                 )->execute([$sesionId, (int) $user['id'], $rutasFirma['pdf_relativa'], $rutasFirma['png_relativa']]);
             }
+            notificarUsuarios(
+                $db,
+                [(int) $sesion['profesor_seguimiento_id']],
+                'Asistencia de alumno registrada',
+                trim(implode(' ', array_filter([
+                    $user['nombre'] ?? '',
+                    $user['apellido_paterno'] ?? '',
+                    $user['apellido_materno'] ?? '',
+                ]))) . ' registró su asistencia y firma en la sesión ' . (int) $sesion['numero_sesion']
+                    . ' del TT ' . $sesion['NumeroTT'] . '.',
+                'info',
+                'seguimientoTT.php?id=' . (int) $sesion['tt_id']
+            );
         } else {
             throw new DomainException('No tienes permiso para registrar asistencia en esta sesión.');
         }

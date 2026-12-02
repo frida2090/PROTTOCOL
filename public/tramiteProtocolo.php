@@ -125,6 +125,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $insert->bindValue(4, $nuevoStatus);
                 $insert->execute();
 
+                if ($nuevoStatus === 'Pendiente') {
+                    notificarUsuarios(
+                        $connection,
+                        usuariosConRoles($connection, ['miembroCatt', 'jefeAcademia']),
+                        'Protocolo pendiente de revisión',
+                        'Se recibió un protocolo corregido para revisión de la CATT.',
+                        'accion_requerida',
+                        'panelMiembroCatt.php?modal=revisiones'
+                    );
+                }
                 $connection->commit();
                 if ($statusVigente === 'RechazadoSinodales') {
                     flash('success', 'Tu segunda entrega fue enviada. El sinodal que rechazó la versión anterior deberá re-evaluarla.');
@@ -233,6 +243,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $formatoQuery->bindValue(4, 'Pendiente');
             $formatoQuery->execute();
 
+            notificarUsuarios(
+                $connection,
+                usuariosConRoles($connection, ['miembroCatt', 'jefeAcademia']),
+                'Nuevo protocolo para revisión',
+                'Se recibió un protocolo y está pendiente de revisión por la CATT.',
+                'accion_requerida',
+                'panelMiembroCatt.php?modal=revisiones'
+            );
             $connection->commit();
             flash('success', 'Tu protocolo fue enviado. La CATT revisará el documento y, al autorizarlo, asignará los tres sinodales de tu equipo.');
             redirect('panelAlumno.php');

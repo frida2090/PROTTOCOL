@@ -130,6 +130,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['formulario'] ?? '') === 'a
             $link->execute([$sinodalId, $equipoId]);
         }
 
+        $alumnosEquipoQuery = $connection->prepare('SELECT UserId FROM Estudiante WHERE EquipoId = ?');
+        $alumnosEquipoQuery->execute([$equipoId]);
+        $docentesEquipoQuery = $connection->prepare(
+            "SELECT UserId FROM Equipo_Asignacion WHERE EquipoId = ? AND Rol IN ('director', 'sinodal', 'seguimiento')"
+        );
+        $docentesEquipoQuery->execute([$equipoId]);
+        notificarUsuarios(
+            $connection,
+            $alumnosEquipoQuery->fetchAll(PDO::FETCH_COLUMN),
+            'Protocolo autorizado',
+            'La CATT autorizó el protocolo y asignó los tres sinodales del equipo.',
+            'aprobado',
+            'panelAlumno.php'
+        );
+        notificarUsuarios(
+            $connection,
+            $docentesEquipoQuery->fetchAll(PDO::FETCH_COLUMN),
+            'Protocolo autorizado y sinodales asignados',
+            'La CATT autorizó el protocolo y quedaron registrados los académicos asignados al equipo.',
+            'info',
+            'panelProfesor.php'
+        );
         $connection->commit();
         flash('success', 'El protocolo fue autorizado y los tres sinodales quedaron asignados al equipo.');
     } catch (DomainException $exception) {

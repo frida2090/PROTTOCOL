@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/notificaciones.php';
+
 const MAX_ARCHIVO_PROTOCOLO_BYTES = 10485760; // 10 MB
 const MAX_ENTREGAS_PROTOCOLO = 2; // 1a y 2a entrega ante dictamen de sinodales
 
@@ -218,13 +220,13 @@ function asignarAcademicosATt(
     $placeholdersDirectores = implode(', ', array_fill(0, count($directorIds), '?'));
     $db->beginTransaction();
     try {
-        $ttQuery = $db->prepare('SELECT EquipoId FROM TT WHERE TT_id = ? FOR UPDATE');
+        $ttQuery = $db->prepare('SELECT EquipoId, NumeroTT FROM TT WHERE TT_id = ? FOR UPDATE');
         $ttQuery->execute([$ttId]);
-        $equipoId = $ttQuery->fetchColumn();
-        if ($equipoId === false) {
+        $tt = $ttQuery->fetch();
+        if (!$tt) {
             throw new DomainException('El Trabajo Terminal seleccionado no existe.');
         }
-        $equipoId = (int) $equipoId;
+        $equipoId = (int) $tt['EquipoId'];
 
         $protocoloQuery = $db->prepare(
             'SELECT fs.Status FROM Formatos_Subidos fs '
@@ -326,6 +328,14 @@ function asignarAcademicosATt(
 
         $db->prepare('UPDATE TT SET profesor_seguimiento_id = ? WHERE TT_id = ?')
             ->execute([$profesorSeguimientoId, $ttId]);
+        notificarUsuarios(
+            $db,
+            usuariosDelEquipo($db, $equipoId),
+            'Asignaciones académicas actualizadas',
+            'La CATT actualizó las asignaciones académicas del TT ' . $tt['NumeroTT'] . '.',
+            'info',
+            'seguimientoTT.php?id=' . $ttId
+        );
         $db->commit();
     } catch (Throwable $exception) {
         if ($db->inTransaction()) {
@@ -747,6 +757,15 @@ function asignarNumeroTT(
             $fechaPresentacion,
             $profesorSeguimientoId,
         ]);
+        $ttId = (int) $db->lastInsertId();
+        notificarUsuarios(
+            $db,
+            usuariosDelEquipo($db, $equipoId),
+            'Trabajo Terminal liberado',
+            'El TT ' . $numeroTT . ' fue autorizado y liberado por la CATT. Ya puedes consultar sus datos y seguimiento.',
+            'aprobado',
+            'seguimientoTT.php?id=' . $ttId
+        );
 
         $db->commit();
         return ['ok' => true, 'mensaje' => "TT {$numeroTT} autorizado y liberado con profesor de seguimiento y fecha de presentación asignados."];

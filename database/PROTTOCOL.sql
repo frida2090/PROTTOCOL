@@ -598,6 +598,22 @@ FROM (
 ) datos
 JOIN Usuarios u ON u.Email = 'profesor@catt.local';
 
+CREATE TABLE notificaciones (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    usuario_id INT UNSIGNED NOT NULL,
+    titulo VARCHAR(150) NOT NULL,
+    mensaje TEXT NOT NULL,
+    tipo ENUM('info', 'accion_requerida', 'aprobado', 'rechazado') NOT NULL DEFAULT 'info',
+    url_destino VARCHAR(255) NULL,
+    leida TINYINT(1) NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_notificaciones_usuario_leida_fecha (usuario_id, leida, created_at),
+    CONSTRAINT fk_notificaciones_usuario
+        FOREIGN KEY (usuario_id) REFERENCES Usuarios(UserId)
+        ON UPDATE CASCADE
+        ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE migraciones (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     archivo VARCHAR(255) NOT NULL UNIQUE,
@@ -608,5 +624,6 @@ INSERT INTO migraciones (archivo)
 VALUES
     ('20261124_actualizacion_esquema_tt.sql'),
     ('20261124_02_agregar_rol_profesor_seguimiento.sql'),
-    ('20261130_agregar_tipo_tt.sql');
+    ('20261130_agregar_tipo_tt.sql'),
+    ('20261202_notificaciones.sql');
 

@@ -21,6 +21,23 @@ a:hover { text-decoration: underline; }
 .nav-dropdown-menu a:hover, .nav-dropdown-menu a:focus-visible { background: #f5edef; color: var(--wine); text-decoration: none; }
 .nav-register, .nav-logout { border-bottom: 2px solid var(--gold); padding-bottom: 3px; }
 .user-chip { color: var(--muted) !important; font-size: .84rem; }.user-chip:hover { color: var(--wine) !important; text-decoration: underline; }
+.notification-toggle { gap: 7px; position: relative; }
+.notification-toggle svg { fill: none; height: 21px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; width: 21px; }
+.notification-label { color: var(--ink) !important; font-size: .88rem !important; font-weight: 700; }
+.notification-badge { align-items: center; background: var(--wine); border-radius: 999px; color: var(--white) !important; display: inline-flex; font-size: .68rem !important; font-weight: 700; justify-content: center; line-height: 1; min-height: 19px; min-width: 19px; padding: 3px 5px; }
+.notification-menu { max-height: min(70vh, 560px); min-width: 320px; overflow-y: auto; width: min(390px, calc(100vw - 32px)); }
+.notification-menu-heading { align-items: flex-start; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 12px; }
+.notification-menu-heading form { width: 100%; }
+.notification-mark-all { background: transparent; border: 0; color: var(--wine); cursor: pointer; font: inherit; font-size: .78rem; font-weight: 700; padding: 0; text-align: left; }
+.notification-mark-all:hover { text-decoration: underline; }
+.notification-item { border-bottom: 1px solid var(--line); color: var(--ink) !important; display: grid !important; gap: 5px; padding: 11px 10px !important; white-space: normal !important; }
+.notification-item.is-unread { background: #f8f0f3; }
+.notification-item > span:nth-child(2) { color: var(--muted); font-size: .8rem; font-weight: 400; line-height: 1.4; }
+.notification-item-heading { align-items: flex-start; display: flex; gap: 8px; justify-content: space-between; }
+.notification-item-heading strong { font-size: .84rem; }
+.notification-item-heading small { color: var(--wine); font-size: .68rem; text-transform: capitalize; }
+.notification-item time { color: var(--muted); font-size: .68rem; }
+.notification-empty { color: var(--muted); font-size: .82rem; margin: 8px 10px; }
 .page-shell { margin: 0 auto; max-width: 1220px; min-height: calc(100vh - 150px); padding: 60px clamp(20px, 5vw, 76px); }
 .auth-layout { align-items: center; display: grid; gap: clamp(40px, 9vw, 130px); grid-template-columns: 1fr minmax(320px, 430px); min-height: 66vh; }
 .auth-intro { max-width: 560px; }

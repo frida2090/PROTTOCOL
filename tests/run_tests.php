@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../app/formulario1.php';
 require_once __DIR__ . '/../app/acuses_reporte_tecnico.php';
 require_once __DIR__ . '/../app/seguimientos_tt.php';
+require_once __DIR__ . '/../app/notificaciones.php';
 
 function runTestsRolExiste(PDO $db, string $rol): bool
 {
@@ -194,6 +195,32 @@ $ejecutarPrueba('DB-02', 'Esquema', 'Columna TT.fecha_presentacion', 'DATE', sta
     );
     $tipo = $query->fetchColumn();
     return is_string($tipo) ? strtoupper($tipo) : 'Falta';
+});
+$ejecutarPrueba('NT-01', 'Notificaciones', 'Crea y cuenta solo las notificaciones propias', 'Aisladas', static function () use ($obtenerDb, $obtenerFixture): string {
+    $db = $obtenerDb();
+    $fixture = $obtenerFixture();
+    crearNotificacion($db, $fixture['alumno_id'], 'Prueba', 'Aviso para alumno');
+    crearNotificacion($db, $fixture['director_id'], 'Prueba', 'Aviso para director');
+    $alumnoAvisos = obtenerNotificacionesUsuario($db, $fixture['alumno_id']);
+    $directorAvisos = obtenerNotificacionesUsuario($db, $fixture['director_id']);
+    return count($alumnoAvisos) === 1 && count($directorAvisos) === 1
+        && contarNoLeidas($db, $fixture['alumno_id']) === 1
+        && (int) $alumnoAvisos[0]['usuario_id'] === $fixture['alumno_id']
+        ? 'Aisladas'
+        : 'Avisos mezclados';
+});
+$ejecutarPrueba('NT-02', 'Notificaciones', 'Marcar como leída valida propietario', 'Protegido', static function () use ($obtenerDb, $obtenerFixture): string {
+    $db = $obtenerDb();
+    $fixture = $obtenerFixture();
+    $noLeidasAntes = contarNoLeidas($db, $fixture['alumno_id']);
+    crearNotificacion($db, $fixture['alumno_id'], 'Propia', 'Aviso propio');
+    $id = (int) $db->lastInsertId();
+    marcarComoLeida($db, $id, $fixture['director_id']);
+    if (contarNoLeidas($db, $fixture['alumno_id']) !== $noLeidasAntes + 1) {
+        return 'Se modificó ajena';
+    }
+    marcarComoLeida($db, $id, $fixture['alumno_id']);
+    return contarNoLeidas($db, $fixture['alumno_id']) === $noLeidasAntes ? 'Protegido' : 'No marcada';
 });
 
 $pdfOrigen = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'DocentesEscom.pdf';
