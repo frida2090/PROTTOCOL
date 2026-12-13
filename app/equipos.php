@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 const MAX_EQUIPOS_POR_DOCENTE = 8;
+const MAX_INTEGRANTES_EQUIPO = 4; // Límite que también exige el Formulario 1
 const ETIQUETAS_ROL_EQUIPO = [
     'director' => 'Director',
     'sinodal' => 'Sinodal',
@@ -46,6 +47,9 @@ function crearEquipoTT(PDO $db, int $asignadorId, string $titulo, string $descri
     }
     if (!$estudianteIds) {
         throw new DomainException('Selecciona al menos un estudiante para el equipo.');
+    }
+    if (count($estudianteIds) > MAX_INTEGRANTES_EQUIPO) {
+        throw new DomainException('Un equipo de TT puede tener máximo ' . MAX_INTEGRANTES_EQUIPO . ' estudiantes.');
     }
     if (count($directorIds) !== 2 || count($sinodalIds) !== 3 || $seguimientoId < 1) {
         throw new DomainException('Selecciona exactamente dos directores, tres sinodales y un profesor de seguimiento.');

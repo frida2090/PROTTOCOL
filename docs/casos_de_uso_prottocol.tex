@@ -2,10 +2,14 @@
 
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage[spanish]{babel}
+\usepackage[spanish,es-noquoting]{babel}
+\usepackage[margin=2cm]{geometry}
 \usepackage{tikz}
-\usetikzlibrary{shapes.geometric,positioning,fit}
+\usetikzlibrary{shapes.geometric,positioning,fit,babel}
 \usepackage{longtable}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
 
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
@@ -38,23 +42,83 @@
     }
 }
 
+% ---------------------------------------------------------------------------
+% Plantilla de especificación de casos de uso
+% ---------------------------------------------------------------------------
+\newlist{pasos}{enumerate}{2}
+\setlist[pasos]{label=\arabic*.,nosep,leftmargin=1.6em,topsep=0pt,partopsep=0pt}
+\newlist{alternos}{enumerate}{1}
+\setlist[alternos]{label=\textbf{A\arabic*}.,nosep,leftmargin=2.2em,topsep=0pt,partopsep=0pt}
+\newlist{reglas}{itemize}{1}
+\setlist[reglas]{label=--,nosep,leftmargin=1.2em,topsep=0pt,partopsep=0pt}
+
+\newenvironment{casouso}[2]{%
+    \subsection{#1: #2}
+    \small
+    \begin{longtable}{|>{\raggedright\arraybackslash\bfseries}p{2.9cm}|>{\raggedright\arraybackslash}p{13.4cm}|}
+    \hline
+}{%
+    \end{longtable}
+    \normalsize
+}
+\newcommand{\campo}[2]{#1 & #2\\ \hline}
+
 \begin{document}
 
 \begin{center}
-    {\LARGE\bfseries Casos de Uso UML de PROTTOCOL}\\
-    {\large Diagramas y matriz de trazabilidad con las pruebas automatizadas}
+    {\LARGE\bfseries Casos de Uso UML de PROTTOCOL}\\[4pt]
+    {\large Diagramas, especificación completa y matriz de trazabilidad con las pruebas automatizadas}\\[4pt]
+    {\normalsize Sistema de gestión de Trabajos Terminales -- CATT, ESCOM}
 \end{center}
 
-\section*{Alcance y criterio de validación}
+\tableofcontents
 
-Los diagramas representan los flujos que están implementados en \texttt{public/} y \texttt{app/}. Las líneas sólidas son asociaciones entre actores y casos de uso; los rectángulos delimitan el sistema. Los avisos automáticos se muestran por separado de la bandeja y de las acciones de lectura.
+\clearpage
+\section{Alcance y criterio de validación}
+
+Los diagramas y especificaciones representan los flujos que están implementados en \texttt{public/} y \texttt{app/}. En los diagramas, las líneas sólidas son asociaciones entre actores y casos de uso; los rectángulos delimitan el sistema y las flechas discontinuas indican que un caso de uso utiliza a otro (\emph{include}). Los avisos automáticos se muestran por separado de la bandeja y de las acciones de lectura.
 
 En el Acuse de Recibo (Formulario 2), el alumno inicia y consulta el trámite; las firmas y los medios de recepción los registran los directores, sinodales y el profesor de seguimiento asignados. No se representa al alumno subiendo una firma en ese formulario porque el código actual no le solicita esa firma.
 
-La columna de pruebas identifica evidencia de \texttt{tests/run\_tests.php}; cuando una prueba verifica solo un componente (por ejemplo, tipo/tamaño de archivo o esquema) se especifica en la fila o en las notas, sin presentarla como prueba integral del flujo web.
+La evidencia de validación proviene de dos conjuntos de pruebas:
+\begin{itemize}
+    \item \texttt{tests/run\_tests.php}: 19 pruebas de componentes (esquema, PDF, reglas de descarga, avance, notificaciones). Identificadores \textbf{DB}, \textbf{PDF}, \textbf{F1}, \textbf{F2}, \textbf{F3} y \textbf{NT}.
+    \item \texttt{tests/pruebas\_e2e.php}: 68 pruebas de extremo a extremo que crean una base de datos desechable, levantan el servidor web y recorren cada flujo con usuarios reales por HTTP (con sesión y token CSRF). Identificadores \textbf{INS}, \textbf{AUT}, \textbf{ADM}, \textbf{CAL}, \textbf{PRO}, \textbf{V2}, \textbf{EQ}, \textbf{FM1}, \textbf{ACU}, \textbf{SEG}, \textbf{NOT}, \textbf{SEG-CSRF}, \textbf{SEG-XSS}, \textbf{DIC}, \textbf{UI} y \textbf{LOG}.
+\end{itemize}
 
+Resultado de la última ejecución: \textbf{68/68 pruebas E2E} y \textbf{19/19 pruebas de componentes} aprobadas.
+
+\subsection{Actores}
+
+\begin{longtable}{|p{3.2cm}|p{13.1cm}|}
+\hline
+\textbf{Actor} & \textbf{Descripción y rol en la base de datos}\\
+\hline
+\endhead
+Visitante & Persona sin sesión iniciada. Puede registrarse como alumno, iniciar sesión y consultar el calendario y el directorio académico.\\
+\hline
+Alumno & Usuario con rol \texttt{estudiante}. Envía el protocolo, crea Formulario 1, Acuse de Recibo y firma su asistencia en el seguimiento.\\
+\hline
+Miembro CATT & Usuario con rol \texttt{miembroCatt} o \texttt{jefeAcademia} (el Jefe de Academia opera con los mismos permisos del panel CATT). Revisa protocolos, forma equipos, asigna sinodales, libera TT y valida formularios.\\
+\hline
+Director & Usuario con rol \texttt{director}. Dirige el TT, firma formularios y puede registrar actividades en el calendario.\\
+\hline
+Sinodal & Usuario con rol \texttt{sinodal}. Evalúa el protocolo con el cuestionario de diez preguntas y emite su dictamen; firma formularios.\\
+\hline
+Profesor de seguimiento & Usuario con rol \texttt{profesor\_seguimiento}. Lleva el Formulario 3 (sesiones, avance y asistencia) y firma formularios.\\
+\hline
+Administrador & Usuario con rol \texttt{admin}. Da de alta y de baja cuentas y administra sus roles.\\
+\hline
+Sistema (notificador) & Actor secundario interno: genera los avisos automáticos de \texttt{app/notificaciones.php} cuando ocurre un evento de negocio.\\
+\hline
+\end{longtable}
+
+% ===========================================================================
 \clearpage
-\section*{Diagrama 1: Gestión de Protocolo, Autorización y Notificaciones}
+\section{Diagramas de casos de uso}
+
+\subsection*{Diagrama 1: Gestión de Protocolo, Autorización y Notificaciones}
+\addcontentsline{toc}{subsection}{Diagrama 1: Gestión de Protocolo, Autorización y Notificaciones}
 
 \begin{center}
 \begin{tikzpicture}[x=1cm,y=1cm]
@@ -117,7 +181,8 @@ La columna de pruebas identifica evidencia de \texttt{tests/run\_tests.php}; cua
 \end{center}
 
 \clearpage
-\section*{Diagrama 2: Formularios 1 y 2, Firmas PDF/PNG y Validación CATT}
+\subsection*{Diagrama 2: Formularios 1 y 2, Firmas PDF/PNG y Validación CATT}
+\addcontentsline{toc}{subsection}{Diagrama 2: Formularios 1 y 2, Firmas PDF/PNG y Validación CATT}
 
 \begin{center}
 \begin{tikzpicture}[x=1cm,y=1cm]
@@ -191,7 +256,8 @@ La columna de pruebas identifica evidencia de \texttt{tests/run\_tests.php}; cua
 \textbf{Condición de descarga:} el Formulario 1 se descarga tras la aprobación CATT, desde siete días antes de la presentación y con todas las firmas requeridas. El Acuse requiere aprobación y todas las entregas firmadas; su descarga está habilitada durante los siete días previos hasta la fecha de presentación.
 
 \clearpage
-\section*{Diagrama 3: Seguimiento de TT y Asistencias (Formulario 3)}
+\subsection*{Diagrama 3: Seguimiento de TT y Asistencias (Formulario 3)}
+\addcontentsline{toc}{subsection}{Diagrama 3: Seguimiento de TT y Asistencias (Formulario 3)}
 
 \begin{center}
 \begin{tikzpicture}[x=1cm,y=1cm]
@@ -231,10 +297,772 @@ La columna de pruebas identifica evidencia de \texttt{tests/run\_tests.php}; cua
 \end{center}
 
 \clearpage
-\section*{Matriz de trazabilidad y validación}
+\subsection*{Diagrama 4: Acceso, Administración, Calendario y Consultas}
+\addcontentsline{toc}{subsection}{Diagrama 4: Acceso, Administración, Calendario y Consultas}
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm]
+    \coordinate (portVisitante) at (-2.35,4.75);
+    \coordinate (portUsuario) at (-2.35,0.95);
+    \coordinate (portAlumno) at (-2.35,-3.8);
+    \coordinate (portAdmin) at (10.45,4.75);
+    \coordinate (portCatt) at (10.45,0.0);
+    \coordinate (portDirector) at (10.45,-3.8);
+
+    \coordinate (pos25) at (1.7,5.7);
+    \coordinate (pos26) at (5.9,5.7);
+    \coordinate (pos27) at (1.7,3.8);
+    \coordinate (pos28) at (5.9,3.8);
+    \coordinate (pos29) at (1.7,1.9);
+    \coordinate (pos30) at (5.9,1.9);
+    \coordinate (pos31) at (1.7,0);
+    \coordinate (pos32) at (5.9,0);
+    \coordinate (pos33) at (1.7,-1.9);
+    \coordinate (pos34) at (5.9,-1.9);
+    \coordinate (pos35) at (1.7,-3.8);
+    \coordinate (pos36) at (5.9,-3.8);
+    \coordinate (pos37) at (3.8,-5.7);
+
+    \draw[association] (portVisitante) -- (pos25);
+    \draw[association] (portVisitante) -- (pos26);
+    \draw[association] (portVisitante) -- (pos31);
+    \draw[association] (portVisitante) -- (pos34);
+    \draw[association] (portUsuario) -- (pos26);
+    \draw[association] (portUsuario) -- (pos27);
+    \draw[association] (portUsuario) -- (pos31);
+    \draw[association] (portUsuario) -- (pos34);
+    \draw[association] (portAlumno) -- (pos35);
+    \draw[association] (portAlumno) -- (pos36);
+    \draw[association] (portAdmin) -- (pos28);
+    \draw[association] (portAdmin) -- (pos29);
+    \draw[association] (portAdmin) -- (pos30);
+    \draw[association] (portCatt) -- (pos32);
+    \draw[association] (portCatt) -- (pos33);
+    \draw[association] (portCatt) -- (pos35);
+    \draw[association] (portCatt) -- (pos36);
+    \draw[association] (portCatt) -- (pos37);
+    \draw[association] (portDirector) -- (pos32);
+    \draw[association] (portDirector) -- (pos35);
+    \draw[association] (portDirector) -- (pos36);
+
+    \pic at (portVisitante) {actor={Visitante}};
+    \pic at (portUsuario) {actor={Usuario\\autenticado}};
+    \pic at (portAlumno) {actor={Alumno}};
+    \pic at (portAdmin) {actor={Administrador}};
+    \pic at (portCatt) {actor={CATT /\\Jefe de Academia}};
+    \pic at (portDirector) {actor={Director y\\Sinodal}};
+
+    \node[usecase] (uc25) at (pos25) {CU-25\\Registrarse como alumno};
+    \node[usecase] (uc26) at (pos26) {CU-26\\Iniciar sesión};
+    \node[usecase] (uc27) at (pos27) {CU-27\\Cerrar sesión};
+    \node[usecase] (uc28) at (pos28) {CU-28\\Dar de alta usuario con roles};
+    \node[usecase] (uc29) at (pos29) {CU-29\\Actualizar roles de un usuario};
+    \node[usecase] (uc30) at (pos30) {CU-30\\Dar de baja usuario};
+    \node[usecase] (uc31) at (pos31) {CU-31\\Consultar calendario institucional};
+    \node[usecase] (uc32) at (pos32) {CU-32\\Agregar actividad al calendario};
+    \node[usecase] (uc33) at (pos33) {CU-33\\Programar presentación de TT};
+    \node[usecase] (uc34) at (pos34) {CU-34\\Consultar directorio académico};
+    \node[usecase] (uc35) at (pos35) {CU-35\\Consultar evaluación del protocolo};
+    \node[usecase] (uc36) at (pos36) {CU-36\\Descargar PDF del protocolo};
+    \node[usecase] (uc37) at (pos37) {CU-37\\Asignar tipo de TT (TT1/TT2)};
+
+    \node[system boundary,fit=(uc25)(uc26)(uc27)(uc28)(uc29)(uc30)(uc31)(uc32)(uc33)(uc34)(uc35)(uc36)(uc37),
+        label={[font=\bfseries]above:{Sistema PROTTOCOL - CATT}}] {};
+\end{tikzpicture}
+\end{center}
+
+\textbf{Notas:} todos los casos de uso de los diagramas 1 a 3 y CU-27, CU-35, CU-36 y CU-37 requieren CU-26 (sesión iniciada). En el diagrama 4, el actor ``Director y Sinodal'' agrupa a los docentes participantes del equipo; CU-32 lo realiza únicamente el Director.
+
+% ===========================================================================
+\clearpage
+\section{Especificación de casos de uso}
+
+Cada caso de uso se describe con: actores, descripción, precondiciones, flujo principal, flujos alternos y de excepción, postcondiciones, reglas de negocio y pruebas que lo validan. Todos los formularios \texttt{POST} de usuarios autenticados exigen un token CSRF válido; si falta, la operación se rechaza sin modificar datos (regla general \textbf{RG-01}). Toda salida de datos capturados por usuarios se escapa en HTML (\textbf{RG-02}).
+
+% ---------------------------------------------------------------------------
+\subsection*{Grupo A. Protocolo, autorización y liberación del TT}
+\addcontentsline{toc}{subsection}{Grupo A. Protocolo, autorización y liberación del TT}
+
+\begin{casouso}{CU-01}{Enviar o reenviar protocolo}
+\campo{Actores}{Alumno (principal); Miembro CATT y Sinodal (reciben aviso).}
+\campo{Descripción}{El alumno registra su equipo de TT (título, descripción, compañeros y director propuesto) y sube el protocolo en PDF; si fue rechazado, sube la versión corregida.}
+\campo{Archivos}{\texttt{public/tramiteProtocolo.php}; \texttt{app/protocolos.php}; \texttt{app/equipos.php}.}
+\campo{Precondiciones}{El alumno inició sesión (CU-26). Para un envío nuevo, ni él ni sus compañeros pertenecen a otro equipo. Para un reenvío, su protocolo vigente está en estado \texttt{Rechazado} o \texttt{RechazadoSinodales} y no se ha alcanzado el máximo de entregas.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El alumno abre ``Trámite de protocolo''.
+    \item El sistema muestra el formulario de registro con la lista de alumnos sin equipo y de directores disponibles.
+    \item El alumno captura título y descripción, elige compañeros, uno o dos directores empleados (opcionalmente un director externo si sólo eligió uno) y adjunta el PDF.
+    \item El sistema valida datos, tamaño de equipo, roles y archivo.
+    \item El sistema crea el equipo, vincula a los integrantes y docentes, guarda el protocolo con estado \texttt{Pendiente} y notifica a la CATT (CU-09).
+    \item El sistema redirige al panel del alumno con un mensaje de éxito.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item \textbf{Equipo registrado por la CATT} (CU-02 o CU-33): si el alumno ya tiene equipo pero no hay protocolo, el sistema muestra ``Primera entrega del equipo''; el alumno sólo confirma título, descripción y PDF; el protocolo queda \texttt{Pendiente} y se notifica a la CATT.
+    \item \textbf{Reenvío tras rechazo de la CATT}: se sube la versión corregida, que vuelve a \texttt{Pendiente}.
+    \item \textbf{Reenvío tras rechazo de sinodales} (segunda entrega): la versión corregida pasa directamente a evaluación (\texttt{Aprobado}) y sólo la dictaminan los sinodales que rechazaron.
+    \item \textbf{Datos inválidos} (título vacío o mayor a 100 caracteres, sin descripción, ningún director o más de dos, director externo incompleto o junto con dos directores, compañero ya con equipo, más de 4 alumnos, archivo no PDF o mayor a 10 MB): se muestra el error y no se guarda nada.
+    \item \textbf{Límite de entregas}: tras dos entregas el sistema no permite un nuevo reenvío.
+\end{alternos}}
+\campo{Postcondiciones}{Existe un registro en \texttt{Formatos\_Subidos} con el PDF del protocolo y el estado correspondiente; el equipo queda bloqueado para nuevos integrantes; los miembros CATT tienen una notificación.}
+\campo{Reglas de negocio}{\begin{reglas}
+    \item Máximo 4 alumnos por equipo (\texttt{MAX\_INTEGRANTES\_EQUIPO}).
+    \item Máximo 2 entregas de protocolo por equipo (\texttt{MAX\_ENTREGAS\_PROTOCOLO}).
+    \item Sólo se aceptan PDF de hasta 10 MB.\n    \item Sólo usuarios con rol \texttt{estudiante} pueden registrar protocolos.
+\end{reglas}}
+\campo{Pruebas}{PRO-01, PRO-07, V2-02, EQ-03, EQ-05 (E2E).}
+\end{casouso}
+
+\begin{casouso}{CU-02}{Crear equipo y asignar docentes iniciales}
+\campo{Actores}{Miembro CATT.}
+\campo{Descripción}{La CATT registra directamente un equipo de TT con sus alumnos, dos directores, tres sinodales y un profesor de seguimiento.}
+\campo{Archivos}{\texttt{public/panelMiembroCatt.php} (modal \texttt{equipos}); \texttt{app/equipos.php} (\texttt{crearEquipoTT}).}
+\campo{Precondiciones}{Sesión de Miembro CATT. Existen alumnos sin equipo y docentes con los roles requeridos.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El miembro CATT abre ``Equipos''.
+    \item El sistema lista alumnos libres, directores, sinodales, profesores de seguimiento y los equipos ya registrados.
+    \item El miembro CATT captura título y descripción y selecciona alumnos y docentes.
+    \item El sistema valida la selección y crea el equipo, eligiendo un representante en orden alfabético.
+    \item El sistema confirma y muestra el equipo en la lista.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Más de 4 alumnos, distinto de 2 directores / 3 sinodales / 1 profesor de seguimiento, un docente con dos roles en el mismo equipo, un usuario sin el rol requerido o un docente que alcanzó su carga máxima: se rechaza con el mensaje correspondiente.
+    \item Token CSRF ausente o inválido: no se registra el equipo (RG-01).
+\end{alternos}}
+\campo{Postcondiciones}{Existe el equipo con sus asignaciones en \texttt{Equipo\_Asignacion}; los alumnos pueden hacer su primera entrega (CU-01, A1).}
+\campo{Reglas de negocio}{\begin{reglas}
+    \item Un docente participa como máximo en 8 equipos (\texttt{MAX\_EQUIPOS\_POR\_DOCENTE}).
+    \item Un docente no puede tener más de un rol dentro del mismo equipo.
+\end{reglas}}
+\campo{Pruebas}{EQ-01, EQ-02, EQ-05 (E2E).}
+\end{casouso}
+
+\begin{casouso}{CU-03}{Revisar, autorizar o rechazar protocolo}
+\campo{Actores}{Miembro CATT (principal); Alumno (recibe aviso).}
+\campo{Descripción}{La CATT revisa los protocolos \texttt{Pendiente} y los autoriza (enviándolos a evaluación de sinodales) o los rechaza con observaciones.}
+\campo{Archivos}{\texttt{public/panelMiembroCatt.php} (modal \texttt{revisiones}); \texttt{app/protocolos.php}.}
+\campo{Precondiciones}{Sesión de Miembro CATT. Existe al menos un protocolo en estado \texttt{Pendiente}.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El miembro CATT abre ``Revisiones''.
+    \item El sistema muestra cada protocolo pendiente con integrantes, docentes y enlace al PDF (CU-36).
+    \item El miembro CATT decide \textbf{Autorizar}; se ejecuta CU-04.
+    \item El sistema cambia el estado a \texttt{Aprobado} (en evaluación de sinodales), registra al revisor y la fecha y notifica a los alumnos y a los docentes del equipo.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item \textbf{Rechazar}: el miembro CATT captura observaciones obligatorias; el estado pasa a \texttt{Rechazado} y los alumnos reciben la notificación ``Protocolo rechazado por la CATT''.
+    \item El protocolo cambió de estado mientras se revisaba: se informa y no se modifica.
+\end{alternos}}
+\campo{Postcondiciones}{El protocolo queda en \texttt{Aprobado} con 3 sinodales o en \texttt{Rechazado} con observaciones; los interesados están notificados.}
+\campo{Pruebas}{PRO-05, PRO-06, PRO-08, EQ-04 (E2E).}
+\end{casouso}
+
+\begin{casouso}{CU-04}{Asignar tres sinodales}
+\campo{Actores}{Miembro CATT (principal); Sinodal (recibe aviso).}
+\campo{Descripción}{Al autorizar un protocolo, la CATT integra la comisión de exactamente tres sinodales.}
+\campo{Archivos}{\texttt{public/panelMiembroCatt.php}; \texttt{app/protocolos.php} (\texttt{sinodalesElegiblesParaEquipo}).}
+\campo{Precondiciones}{Se está autorizando un protocolo (CU-03).}
+\campo{Flujo principal}{\begin{pasos}
+    \item El sistema muestra los sinodales elegibles (con rol \texttt{sinodal}, sin otro rol en el equipo y con carga disponible).
+    \item El miembro CATT selecciona tres.
+    \item El sistema bloquea las asignaciones del equipo, valida y registra a los tres sinodales.
+    \item El sistema notifica a cada sinodal que tiene un protocolo por evaluar.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item \textbf{El equipo ya tiene 3 sinodales} (registrado por CU-02 o CU-33): el sistema no pide selección y conserva a los asignados.
+    \item Se seleccionan menos o más de tres, o un sinodal no elegible: se rechaza la autorización.
+\end{alternos}}
+\campo{Postcondiciones}{El equipo tiene exactamente tres sinodales.}
+\campo{Pruebas}{PRO-08, EQ-04 (E2E).}
+\end{casouso}
+
+\begin{casouso}{CU-05}{Evaluar protocolo y emitir dictamen}
+\campo{Actores}{Sinodal.}
+\campo{Descripción}{Cada sinodal responde el cuestionario de diez preguntas y emite un dictamen \emph{aprobado} o \emph{rechazado}.}
+\campo{Archivos}{\texttt{public/evaluarProtocolo.php}; \texttt{public/panelProfesor.php}; \texttt{app/protocolos.php} (\texttt{guardarDictamen}).}
+\campo{Precondiciones}{Sesión de Sinodal asignado al equipo. El protocolo está en estado \texttt{Aprobado} y el sinodal tiene su dictamen pendiente en la entrega vigente.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El sinodal abre su lista de protocolos pendientes y elige uno.
+    \item El sistema muestra datos del equipo, el PDF y el cuestionario.
+    \item El sinodal responde las diez preguntas, la fecha de evaluación y el dictamen.
+    \item El sistema valida y registra la evaluación.
+    \item Si ningún sinodal tiene dictamen pendiente y todos aprobaron, el estado pasa a \texttt{AprobadoSinodales} y el protocolo aparece en la lista de CU-06; si no, se indica que faltan evaluaciones. El resultado se consulta en los paneles (CU-08, CU-35); el código actual no genera una notificación por dictamen.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item \textbf{Rechazo en primera entrega}: el estado pasa a \texttt{RechazadoSinodales}; el alumno debe hacer la segunda entrega (CU-01, A3).
+    \item \textbf{Segunda entrega}: sólo dictaminan los sinodales que rechazaron la primera; los demás conservan su aprobación.
+    \item \textbf{Rechazo en segunda entrega}: el equipo y su protocolo se dan de baja y los alumnos deben iniciar de nuevo.
+    \item Cuestionario incompleto, fecha inválida, dictamen repetido, sinodal ajeno o protocolo que ya no está en evaluación: se rechaza con mensaje y no se registra.
+\end{alternos}}
+\campo{Postcondiciones}{Existe el registro en \texttt{Sinodal\_Evaluacion}; el estado del protocolo refleja el resultado.}
+\campo{Reglas de negocio}{\begin{reglas}
+    \item Un sinodal emite un solo dictamen por versión.
+    \item El protocolo se aprueba sólo cuando ningún sinodal tiene dictamen pendiente y ninguno rechazó la versión vigente.
+\end{reglas}}
+\campo{Pruebas}{PRO-09, PRO-10, V2-01, V2-03, V2-04, V2-05 (E2E).}
+\end{casouso}
+
+\begin{casouso}{CU-06}{Asignar número y liberar TT}
+\campo{Actores}{Miembro CATT (principal); Alumno, Sinodal y Profesor de seguimiento (reciben aviso).}
+\campo{Descripción}{La CATT asigna el número oficial de TT, el tipo (TT1/TT2), el profesor de seguimiento y la fecha de presentación de un protocolo aprobado por sinodales.}
+\campo{Archivos}{\texttt{public/panelMiembroCatt.php} (modal \texttt{numero\_tt}); \texttt{app/protocolos.php} (\texttt{asignarNumeroTT}).}
+\campo{Precondiciones}{El protocolo está en \texttt{AprobadoSinodales}, el equipo tiene 3 sinodales y aún no tiene número de TT.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El miembro CATT abre ``Número de TT''.
+    \item El sistema lista los protocolos listos con sus integrantes, docentes y profesores de seguimiento elegibles.
+    \item El miembro CATT captura número, tipo, profesor de seguimiento y fecha de presentación.
+    \item El sistema valida y crea el registro \texttt{TT}, asigna al profesor de seguimiento y notifica a los participantes.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Número de TT duplicado: se rechaza.
+    \item Tipo distinto de TT1/TT2, fecha inválida, profesor sin el rol o con otro rol en el equipo, o con carga máxima: se rechaza.
+\end{alternos}}
+\campo{Postcondiciones}{El TT está liberado y habilita Formulario 1, Acuse y Seguimiento.}
+\campo{Pruebas}{PRO-11, PRO-12, V2-06 (E2E); DB-02 (esquema).}
+\end{casouso}
+
+\begin{casouso}{CU-07}{Asignar o actualizar Director y Profesor de Seguimiento}
+\campo{Actores}{Miembro CATT (principal); integrantes del equipo (reciben aviso).}
+\campo{Descripción}{La CATT asigna o reemplaza al director (y opcionalmente un segundo director) y al profesor de seguimiento de un TT aceptado.}
+\campo{Archivos}{\texttt{public/panelMiembroCatt.php} (modal \texttt{asignar\_academicos}); \texttt{app/protocolos.php} (\texttt{asignarAcademicosATt}).}
+\campo{Precondiciones}{El protocolo está aceptado y el TT tiene exactamente tres sinodales.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El miembro CATT abre ``Asignar académicos'' y elige el TT.
+    \item Selecciona director, segundo director opcional y profesor de seguimiento.
+    \item El sistema valida roles, que sean personas distintas y la carga máxima, reemplaza las asignaciones y notifica.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Director y segundo director iguales, profesor de seguimiento igual a un director, docente con otro rol en el equipo o sin el rol requerido: se rechaza.
+\end{alternos}}
+\campo{Postcondiciones}{El TT tiene sus académicos actualizados.}
+\campo{Pruebas}{SEG-05 (E2E); DB-01 (esquema).}
+\end{casouso}
+
+\begin{casouso}{CU-08}{Consultar protocolo y datos del TT}
+\campo{Actores}{Alumno, Director, Sinodal, Profesor de seguimiento, Miembro CATT.}
+\campo{Descripción}{Cada participante consulta en su panel el estado del protocolo, el historial de entregas, los integrantes y docentes y los datos del TT.}
+\campo{Archivos}{\texttt{public/panelAlumno.php}; \texttt{public/panelProfesor.php}; \texttt{public/panelMiembroCatt.php}.}
+\campo{Precondiciones}{Sesión iniciada.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El usuario abre su panel.
+    \item El sistema muestra sólo los equipos y protocolos en los que participa (o todos, para la CATT), con su estado y accesos a CU-35 y CU-36.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Un usuario intenta abrir un panel de otro rol: se le redirige a su propio panel.
+\end{alternos}}
+\campo{Postcondiciones}{Ninguna (consulta).}
+\campo{Pruebas}{AUT-05, AUT-06, UI-01 (E2E).}
+\end{casouso}
+
+\begin{casouso}{CU-09}{Recibir avisos de protocolo y asignaciones}
+\campo{Actores}{Sistema (notificador); Alumno, Miembro CATT, Director, Sinodal, Profesor de seguimiento.}
+\campo{Descripción}{El sistema genera una notificación en la bandeja de cada destinatario cuando ocurre un evento del protocolo.}
+\campo{Archivos}{\texttt{app/notificaciones.php}; \texttt{public/tramiteProtocolo.php}; \texttt{public/panelMiembroCatt.php}; \texttt{app/protocolos.php}.}
+\campo{Precondiciones}{Ocurre un evento: protocolo nuevo o reenviado (aviso a la CATT), rechazo CATT (alumnos), autorización con sinodales (alumnos y docentes del equipo), liberación del TT o actualización de académicos (integrantes del equipo).}
+\campo{Flujo principal}{\begin{pasos}
+    \item El caso de uso que produce el evento invoca al notificador con destinatarios, título, mensaje, tipo y URL interna.
+    \item El sistema guarda una notificación no leída por destinatario.
+    \item El destinatario ve el contador y el aviso en la cabecera (CU-23).
+\end{pasos}}
+\campo{Postcondiciones}{Existe una notificación por destinatario en \texttt{notificaciones}.}
+\campo{Pruebas}{PRO-02, PRO-06, PRO-12 (E2E); NT-01, NT-02.}
+\end{casouso}
+
+% ---------------------------------------------------------------------------
+\subsection*{Grupo B. Formularios 1 y 2, firmas y validación CATT}
+\addcontentsline{toc}{subsection}{Grupo B. Formularios 1 y 2, firmas y validación CATT}
+
+\begin{casouso}{CU-10}{Crear Formulario 1}
+\campo{Actores}{Alumno.}
+\campo{Descripción}{El alumno solicita un movimiento sobre su TT: A cambio de título, B alta de alumno, C baja de alumno, D sustitución de alumno, E alta de director, F baja de director, G sustitución de director, H aplazamiento, I reactivación o J baja de TT.}
+\campo{Archivos}{\texttt{public/formulario1.php}; \texttt{app/formulario1.php} (\texttt{formulario1Crear}).}
+\campo{Precondiciones}{Sesión de Alumno integrante de un TT liberado y con tipo asignado (CU-06 o CU-37).}
+\campo{Flujo principal}{\begin{pasos}
+    \item El alumno abre ``Formulario 1'' y elige ``Nuevo''.
+    \item Captura fecha, TT, movimiento y los datos propios del movimiento.
+    \item El sistema valida, determina los firmantes (alumnos, directores, sinodales y profesor de seguimiento del TT) y crea el formulario en estado de espera de firmas.
+    \item El sistema notifica a los firmantes.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Datos incompletos del movimiento (p.\,ej., título nuevo vacío o mayor a 100 caracteres): se rechaza.
+    \item Movimiento B en un TT2: se rechaza (sólo para TT1).
+    \item El TT no existe o no tiene tipo: se rechaza.
+\end{alternos}}
+\campo{Postcondiciones}{Existe un Formulario 1 esperando firmas; sólo los participantes del TT y la CATT pueden consultarlo.}
+\campo{Pruebas}{FM1-01, FM1-02 (E2E).}
+\end{casouso}
+
+\begin{casouso}{CU-11}{Subir firma PDF del Formulario 1}
+\campo{Actores}{Alumno, Director, Sinodal, Profesor de seguimiento.}
+\campo{Descripción}{Cada firmante registrado sube su firma en PDF; el sistema la convierte a imagen (CU-12).}
+\campo{Archivos}{\texttt{public/formulario1.php}; \texttt{app/formulario1.php} (\texttt{formulario1SubirFirma}); \texttt{app/pdf.php}.}
+\campo{Precondiciones}{El formulario espera firmas y el usuario es firmante pendiente con el rol requerido.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El firmante abre el formulario y adjunta su PDF.
+    \item Se ejecuta CU-12.
+    \item El sistema guarda la firma.
+    \item Cuando están todas las firmas, el formulario pasa a revisión CATT y se notifica a la CATT.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Archivo no PDF o mayor a 1 MB: se rechaza.
+    \item El usuario no es firmante, ya firmó o el formulario ya no espera firmas: se rechaza.
+\end{alternos}}
+\campo{Postcondiciones}{La firma queda registrada; con todas las firmas, el formulario queda en revisión CATT.}
+\campo{Pruebas}{FM1-03, FM1-04 (E2E); PDF-02, PDF-03.}
+\end{casouso}
+
+\begin{casouso}{CU-12}{Validar PDF y generar PNG}
+\campo{Actores}{Sistema (incluido por CU-11, CU-14 y CU-20).}
+\campo{Descripción}{Verifica que la firma sea un PDF válido y genera su imagen PNG con Ghostscript para insertarla en el documento final.}
+\campo{Archivos}{\texttt{app/pdf.php}.}
+\campo{Precondiciones}{Un caso de uso de firma recibió un archivo.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El sistema comprueba extensión, tipo MIME, encabezado \texttt{\%PDF} y tamaño.
+    \item Convierte la primera página a PNG y verifica que no esté vacía.
+    \item Guarda PDF y PNG en \texttt{storage/}.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Falla la validación o la conversión: se devuelve el error al caso que lo incluyó y no se guarda nada.
+\end{alternos}}
+\campo{Postcondiciones}{Existen PDF y PNG de la firma.}
+\campo{Pruebas}{PDF-01, PDF-02, PDF-03; FM1-04, ACU-03, SEG-04 (E2E).}
+\end{casouso}
+
+\begin{casouso}{CU-13}{Crear Acuse de Recibo (Formulario 2)}
+\campo{Actores}{Alumno.}
+\campo{Descripción}{El alumno inicia el acuse de entrega del reporte técnico para TT-I, TT-II o TT-R.}
+\campo{Archivos}{\texttt{public/acuseReporteTecnico.php}; \texttt{app/acuses\_reporte\_tecnico.php} (\texttt{acuseCrear}).}
+\campo{Precondiciones}{Sesión de Alumno integrante de un TT con tipo asignado y con directores, sinodales y profesor de seguimiento.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El alumno elige tipo de acuse y número de TT.
+    \item El sistema valida que el tipo coincida con el del TT, crea el acuse con un renglón de entrega por cada docente firmante y los notifica.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Un usuario sin rol de alumno intenta crearlo: se rechaza.
+    \item El tipo no coincide con el TT, o el TT no tiene docentes asignados: se rechaza.
+\end{alternos}}
+\campo{Postcondiciones}{Existe un acuse esperando las entregas firmadas.}
+\campo{Pruebas}{ACU-01 (E2E).}
+\end{casouso}
+
+\begin{casouso}{CU-14}{Registrar recepción y firma del Acuse}
+\campo{Actores}{Director, Sinodal, Profesor de seguimiento.}
+\campo{Descripción}{Cada docente indica el medio por el que recibió el reporte (impreso, correo electrónico, disco/USB u otro) y sube su firma PDF.}
+\campo{Archivos}{\texttt{public/acuseReporteTecnico.php}; \texttt{app/acuses\_reporte\_tecnico.php} (\texttt{acuseGuardarEntrega}); \texttt{app/pdf.php}.}
+\campo{Precondiciones}{El acuse espera firmas y el docente tiene su entrega pendiente.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El docente abre el acuse, elige el medio de entrega y adjunta su firma.
+    \item Se ejecuta CU-12; el sistema guarda la entrega.
+    \item Al completarse todas las entregas, el acuse pasa a \texttt{en\_revision\_catt} y se notifica a la CATT (``Acuse listo para revisión'').
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Medio ``Otro'' sin especificar, o especificación con otro medio: se rechaza.
+    \item Docente no firmante, firma repetida o acuse fuera de etapa de firmas: se rechaza.
+\end{alternos}}
+\campo{Postcondiciones}{La entrega queda registrada; con todas, el acuse está en revisión CATT.}
+\campo{Pruebas}{ACU-02, ACU-03, ACU-04 (E2E); F2-01.}
+\end{casouso}
+
+\begin{casouso}{CU-15}{Validar, aprobar o rechazar Formularios 1 y 2}
+\campo{Actores}{Miembro CATT (principal); Alumno (recibe aviso).}
+\campo{Descripción}{La CATT revisa un Formulario 1 o un Acuse con todas sus firmas y lo aprueba o rechaza.}
+\campo{Archivos}{\texttt{public/formulario1.php}; \texttt{public/acuseReporteTecnico.php}; \texttt{app/formulario1.php}; \texttt{app/acuses\_reporte\_tecnico.php}.}
+\campo{Precondiciones}{El documento está en revisión CATT.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El miembro CATT abre el documento y revisa firmas y datos.
+    \item Elige \textbf{Aprobar}; el sistema cambia el estado con control de concurrencia y notifica a los alumnos del TT.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item \textbf{Rechazar}: las observaciones son obligatorias.
+    \item El documento cambió de estado o no está listo para revisión: se rechaza la acción.
+\end{alternos}}
+\campo{Postcondiciones}{El documento queda aprobado (habilita CU-16) o rechazado.}
+\campo{Pruebas}{FM1-06, ACU-05 (E2E).}
+\end{casouso}
+
+\begin{casouso}{CU-16}{Descargar documento aprobado en su periodo permitido}
+\campo{Actores}{Alumno (también participantes y CATT con acceso).}
+\campo{Descripción}{Descarga el PDF final del Formulario 1 o del Acuse con las firmas insertadas.}
+\campo{Archivos}{\texttt{public/descargarFormulario1.php}; \texttt{public/descargarAcuseReporteTecnico.php}; \texttt{app/formulario1.php}; \texttt{app/acuses\_reporte\_tecnico.php}.}
+\campo{Precondiciones}{Documento aprobado, con todas las firmas y dentro de su ventana de descarga.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El alumno pulsa ``Descargar''.
+    \item El sistema verifica permiso, estado y fecha, genera el PDF con FPDF/FPDI y lo envía.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Documento no aprobado, sin todas las firmas o fuera de periodo: se informa y no se descarga.
+    \item Usuario ajeno: se niega el acceso.
+\end{alternos}}
+\campo{Reglas de negocio}{\begin{reglas}
+    \item Formulario 1: disponible desde 7 días antes de la presentación.
+    \item Acuse: disponible desde 7 días antes y hasta el día de la presentación.
+\end{reglas}}
+\campo{Postcondiciones}{Ninguna (descarga).}
+\campo{Pruebas}{FM1-06, ACU-05 (E2E); F1-01--F1-03, F2-02--F2-03.}
+\end{casouso}
+
+\begin{casouso}{CU-17}{Recibir avisos de firmas y decisiones CATT}
+\campo{Actores}{Sistema (notificador); Alumno, Director, Sinodal, Profesor de seguimiento, Miembro CATT.}
+\campo{Descripción}{Se notifica la creación de un formulario (a los firmantes; en el Acuse también a los alumnos), la finalización de firmas (a la CATT) y la decisión de la CATT (a los alumnos).}
+\campo{Archivos}{\texttt{app/notificaciones.php}; \texttt{app/formulario1.php}; \texttt{app/acuses\_reporte\_tecnico.php}.}
+\campo{Precondiciones}{Ocurre un evento de CU-10, CU-11, CU-13, CU-14 o CU-15.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El caso de uso que produce el evento invoca al notificador.
+    \item El sistema guarda la notificación para cada destinatario.
+\end{pasos}}
+\campo{Postcondiciones}{Los destinatarios tienen el aviso en su bandeja.}
+\campo{Pruebas}{FM1-05, ACU-04 (E2E); NT-01, NT-02.}
+\end{casouso}
+
+% ---------------------------------------------------------------------------
+\subsection*{Grupo C. Seguimiento del TT (Formulario 3)}
+\addcontentsline{toc}{subsection}{Grupo C. Seguimiento del TT (Formulario 3)}
+
+\begin{casouso}{CU-18}{Configurar seguimiento y registrar sesión}
+\campo{Actores}{Profesor de seguimiento.}
+\campo{Descripción}{El profesor captura los datos generales del formato (unidad de aprendizaje, grupo, ciclo escolar, lugar) y registra cada sesión con número, fecha y hora, actividades, avance y observaciones.}
+\campo{Archivos}{\texttt{public/seguimientoTT.php}; \texttt{app/seguimientos\_tt.php}.}
+\campo{Precondiciones}{Sesión del profesor de seguimiento asignado al TT.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El profesor abre el seguimiento del TT y guarda los datos generales.
+    \item Registra una sesión; se ejecuta CU-19.
+    \item El sistema guarda la sesión y ejecuta CU-22.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Un alumno u otro docente intenta modificar los datos: se rechaza.
+    \item Se registra una sesión sin datos generales, con fecha inválida o campos vacíos: se rechaza.
+    \item Se intenta editar una sesión con asistencia ya firmada: se rechaza.
+\end{alternos}}
+\campo{Postcondiciones}{El seguimiento tiene sus datos y la nueva sesión.}
+\campo{Pruebas}{SEG-01, SEG-02 (E2E).}
+\end{casouso}
+
+\begin{casouso}{CU-19}{Validar avance acumulado $\leq 100\%$}
+\campo{Actores}{Sistema (incluido por CU-18).}
+\campo{Descripción}{Verifica que el porcentaje de cada sesión esté entre 0 y 100 y que la suma acumulada no exceda 100\%.}
+\campo{Archivos}{\texttt{app/seguimientos\_tt.php} (\texttt{seguimientoSumaAvanceValida}).}
+\campo{Precondiciones}{Se está guardando una sesión.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El sistema suma el avance de las demás sesiones más el nuevo valor.
+    \item Si el total es $\leq 100$, permite guardar.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item El total excede 100\% o el valor está fuera de rango: se rechaza la sesión.
+\end{alternos}}
+\campo{Postcondiciones}{El avance acumulado nunca supera 100\%.}
+\campo{Pruebas}{SEG-03 (E2E); F3-01, F3-02.}
+\end{casouso}
+
+\begin{casouso}{CU-20}{Registrar asistencia y firma bilateral}
+\campo{Actores}{Alumno, Profesor de seguimiento.}
+\campo{Descripción}{Tanto el profesor como cada alumno firman su asistencia a una sesión con un PDF.}
+\campo{Archivos}{\texttt{public/seguimientoTT.php}; \texttt{app/seguimientos\_tt.php} (\texttt{seguimientoSubirFirmaAsistencia}); \texttt{app/pdf.php}.}
+\campo{Precondiciones}{La sesión existe y el usuario es el profesor asignado o un alumno del equipo con firma pendiente.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El usuario elige la sesión y adjunta su firma.
+    \item Se ejecuta CU-12; el sistema registra la asistencia y ejecuta CU-22.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Firma ya registrada, usuario ajeno al equipo o sesión inexistente: se rechaza.
+\end{alternos}}
+\campo{Postcondiciones}{La asistencia queda firmada y la sesión ya no es editable.}
+\campo{Pruebas}{SEG-04 (E2E); F3-03.}
+\end{casouso}
+
+\begin{casouso}{CU-21}{Consultar o exportar seguimiento TT}
+\campo{Actores}{Alumno, Profesor de seguimiento, Miembro CATT.}
+\campo{Descripción}{Consulta las sesiones, avance y asistencias, y exporta el Formulario 3 en PDF.}
+\campo{Archivos}{\texttt{public/seguimientoTT.php}; \texttt{public/descargarSeguimientoTT.php}; \texttt{app/seguimientos\_tt.php}.}
+\campo{Precondiciones}{El usuario participa en el TT o es Miembro CATT.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El usuario abre el seguimiento y revisa la tabla de sesiones.
+    \item Pulsa ``Exportar PDF''; el sistema genera el documento con las firmas.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Usuario sin acceso al TT: se niega la consulta.
+\end{alternos}}
+\campo{Postcondiciones}{Ninguna (consulta).}
+\campo{Pruebas}{SEG-04 (E2E).}
+\end{casouso}
+
+\begin{casouso}{CU-22}{Notificar nueva sesión y asistencia registrada}
+\campo{Actores}{Sistema (notificador); Alumno, Profesor de seguimiento.}
+\campo{Descripción}{Al registrar una sesión se avisa a los alumnos del TT; cuando un alumno firma su asistencia se avisa al profesor de seguimiento.}
+\campo{Archivos}{\texttt{app/seguimientos\_tt.php}; \texttt{app/notificaciones.php}.}
+\campo{Precondiciones}{Se ejecutó CU-18 o CU-20.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El sistema crea la notificación con enlace al seguimiento.
+\end{pasos}}
+\campo{Postcondiciones}{Los destinatarios tienen el aviso.}
+\campo{Pruebas}{NT-01, NT-02 (componente); disparador validado manualmente.}
+\end{casouso}
+
+% ---------------------------------------------------------------------------
+\subsection*{Grupo D. Bandeja de notificaciones}
+\addcontentsline{toc}{subsection}{Grupo D. Bandeja de notificaciones}
+
+\begin{casouso}{CU-23}{Abrir notificación y marcarla como leída}
+\campo{Actores}{Cualquier usuario autenticado.}
+\campo{Descripción}{El usuario abre un aviso de su bandeja; el sistema lo marca como leído y lo lleva al trámite relacionado.}
+\campo{Archivos}{\texttt{app/views/header.php}; \texttt{app/notificaciones.php}; \texttt{public/notificaciones\_accion.php}.}
+\campo{Precondiciones}{El usuario tiene notificaciones.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El usuario abre la bandeja en la cabecera y elige un aviso.
+    \item El sistema verifica que el aviso le pertenezca, lo marca leído y redirige a su URL de destino.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Notificación de otro usuario o inexistente: no se modifica y se responde con error.
+    \item URL de destino externa o mal formada: se redirige a una ruta interna segura (\texttt{calendario.php}).
+\end{alternos}}
+\campo{Postcondiciones}{La notificación queda leída y el contador disminuye.}
+\campo{Pruebas}{NOT-01, NOT-02, NOT-04 (E2E); NT-01, NT-02.}
+\end{casouso}
+
+\begin{casouso}{CU-24}{Marcar todas las notificaciones como leídas}
+\campo{Actores}{Cualquier usuario autenticado.}
+\campo{Descripción}{Marca como leídos todos los avisos del usuario.}
+\campo{Archivos}{\texttt{app/views/header.php}; \texttt{app/notificaciones.php}; \texttt{public/notificaciones\_accion.php}.}
+\campo{Precondiciones}{El usuario tiene notificaciones sin leer.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El usuario pulsa ``Marcar todas como leídas''.
+    \item El sistema valida el token CSRF y marca sólo las notificaciones del usuario.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Sin token CSRF válido: HTTP 400 y no se modifica nada.
+\end{alternos}}
+\campo{Postcondiciones}{El contador queda en cero.}
+\campo{Pruebas}{NOT-03 (E2E, rechazo sin CSRF); marcado exitoso validado manualmente.}
+\end{casouso}
+
+% ---------------------------------------------------------------------------
+\subsection*{Grupo E. Acceso, administración, calendario y consultas}
+\addcontentsline{toc}{subsection}{Grupo E. Acceso, administración, calendario y consultas}
+
+\begin{casouso}{CU-25}{Registrarse como alumno}
+\campo{Actores}{Visitante.}
+\campo{Descripción}{Un estudiante crea su cuenta con nombre, apellidos, correo, número de boleta y contraseña.}
+\campo{Archivos}{\texttt{public/registro.php}.}
+\campo{Precondiciones}{No tiene sesión iniciada.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El visitante abre ``Registro'' y captura sus datos.
+    \item El sistema valida y, en una transacción, crea el usuario con contraseña cifrada, el rol \texttt{estudiante} y el registro en \texttt{Estudiante}.
+    \item El sistema muestra ``Tu cuenta fue creada'' y lo dirige al inicio.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Datos vacíos o correo inválido; boleta vacía o mayor a 10 caracteres; contraseña menor a 8 caracteres o confirmación distinta: se muestra el error.
+    \item Correo o boleta ya registrados: ``El correo o número de boleta ya está registrado''.
+\end{alternos}}
+\campo{Postcondiciones}{Existe la cuenta de alumno.}
+\campo{Pruebas}{AUT-03, AUT-04 (E2E).}
+\end{casouso}
+
+\begin{casouso}{CU-26}{Iniciar sesión}
+\campo{Actores}{Visitante (se convierte en usuario autenticado).}
+\campo{Descripción}{El usuario se autentica con correo y contraseña y el sistema lo dirige al panel de su rol principal.}
+\campo{Archivos}{\texttt{public/login.php}; \texttt{app/auth.php} (\texttt{attemptLogin}).}
+\campo{Precondiciones}{El usuario tiene una cuenta con al menos un rol.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El usuario captura correo y contraseña.
+    \item El sistema verifica la contraseña cifrada, carga los roles por prioridad (admin, miembroCatt, jefeAcademia, director, sinodal, profesor\_seguimiento, estudiante) y regenera el identificador de sesión.
+    \item Redirige: alumno a \texttt{panelAlumno.php}; docentes a \texttt{panelProfesor.php}; CATT y Jefe de Academia a \texttt{panelMiembroCatt.php}; administrador a \texttt{panelAdmin.php}.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Credenciales incorrectas o cuenta sin roles: ``El correo o la contraseña no son correctos''.
+\end{alternos}}
+\campo{Postcondiciones}{Existe una sesión con el usuario y sus roles.}
+\campo{Pruebas}{AUT-01, AUT-02, AUT-07 (E2E).}
+\end{casouso}
+
+\begin{casouso}{CU-27}{Cerrar sesión}
+\campo{Actores}{Usuario autenticado.}
+\campo{Descripción}{Termina la sesión del usuario.}
+\campo{Archivos}{\texttt{public/logout.php}; \texttt{app/auth.php} (\texttt{logout}).}
+\campo{Precondiciones}{Sesión iniciada.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El usuario pulsa ``Cerrar sesión''.
+    \item El sistema vacía la sesión, invalida la cookie, destruye la sesión y redirige al inicio.
+\end{pasos}}
+\campo{Postcondiciones}{Las páginas protegidas vuelven a pedir inicio de sesión.}
+\campo{Pruebas}{AUT-06 (acceso anónimo rechazado, E2E); cierre validado manualmente.}
+\end{casouso}
+
+\begin{casouso}{CU-28}{Dar de alta usuario con roles}
+\campo{Actores}{Administrador.}
+\campo{Descripción}{El administrador crea cuentas de alumnos o personal (miembro CATT, jefe de academia, director, sinodal, profesor de seguimiento, administrador) y opcionalmente las vincula al catálogo de docentes.}
+\campo{Archivos}{\texttt{public/panelAdmin.php} (formulario \texttt{alta\_usuario}).}
+\campo{Precondiciones}{Sesión de Administrador. Para personal, existen departamentos (precargados por la instalación).}
+\campo{Flujo principal}{\begin{pasos}
+    \item El administrador abre ``Usuarios'' y captura nombre, apellidos, correo, roles y contraseña.
+    \item Captura boleta (alumno) o número de empleado y departamento (personal).
+    \item El sistema valida y, en una transacción, crea el usuario, sus roles y los registros de \texttt{Estudiante}, \texttt{Empleado} o \texttt{Administradores}; vincula el docente del catálogo si se eligió.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Rol inválido, faltan identificador o departamento, contraseña corta o distinta: se rechaza.
+    \item Vincular catálogo sin rol docente, o docente ya vinculado: se rechaza.
+    \item Correo duplicado: se rechaza.
+    \item Sin token CSRF: no se crea la cuenta (RG-01).
+\end{alternos}}
+\campo{Postcondiciones}{La cuenta existe con sus roles.}
+\campo{Pruebas}{ADM-01, ADM-02, SEG-CSRF-02, INS-03 (E2E).}
+\end{casouso}
+
+\begin{casouso}{CU-29}{Actualizar roles de un usuario}
+\campo{Actores}{Administrador.}
+\campo{Descripción}{Agrega o quita roles a una cuenta existente.}
+\campo{Archivos}{\texttt{public/panelAdmin.php} (formulario \texttt{actualizar\_roles}).}
+\campo{Precondiciones}{Sesión de Administrador; el usuario existe.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El administrador elige un usuario y marca sus nuevos roles.
+    \item El sistema bloquea el registro, valida y reemplaza los roles, creando los datos académicos requeridos por los roles agregados.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Ningún rol o rol no permitido: se rechaza.
+    \item El administrador intenta quitarse su propio rol de administrador: se rechaza.
+    \item El usuario dejó de existir: se informa.
+\end{alternos}}
+\campo{Postcondiciones}{El usuario tiene los roles seleccionados.}
+\campo{Pruebas}{ADM-03 (E2E).}
+\end{casouso}
+
+\begin{casouso}{CU-30}{Dar de baja usuario}
+\campo{Actores}{Administrador.}
+\campo{Descripción}{Elimina una cuenta tras confirmación.}
+\campo{Archivos}{\texttt{public/panelAdmin.php} (formulario \texttt{baja\_usuario}).}
+\campo{Precondiciones}{Sesión de Administrador.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El administrador pulsa ``Eliminar'' y confirma el cuadro de diálogo.
+    \item El sistema valida y elimina la cuenta.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Darse de baja a sí mismo o eliminar al último administrador: se rechaza.
+    \item El usuario tiene actividades en el calendario: se informa que no se puede eliminar.
+    \item Sin token CSRF: no se elimina (RG-01).
+\end{alternos}}
+\campo{Reglas de negocio}{\begin{reglas}
+    \item El nombre mostrado en la confirmación se escapa para impedir inyección de JavaScript (RG-02).
+\end{reglas}}
+\campo{Postcondiciones}{La cuenta ya no existe.}
+\campo{Pruebas}{SEG-CSRF-01, SEG-XSS-01 (E2E).}
+\end{casouso}
+
+\begin{casouso}{CU-31}{Consultar calendario institucional}
+\campo{Actores}{Visitante, Usuario autenticado.}
+\campo{Descripción}{Muestra las actividades del semestre (34 actividades precargadas en la instalación) y las presentaciones de TT.}
+\campo{Archivos}{\texttt{public/calendario.php}.}
+\campo{Precondiciones}{Ninguna.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El usuario abre ``Calendario''.
+    \item El sistema muestra las actividades ordenadas por fecha y, según el rol, los formularios de CU-32 y CU-33.
+\end{pasos}}
+\campo{Postcondiciones}{Ninguna (consulta).}
+\campo{Pruebas}{INS-02, UI-01 (E2E).}
+\end{casouso}
+
+\begin{casouso}{CU-32}{Agregar actividad al calendario}
+\campo{Actores}{Director, Miembro CATT, Jefe de Academia.}
+\campo{Descripción}{Registra una actividad con fecha de inicio, fecha de fin opcional, nombre y descripción.}
+\campo{Archivos}{\texttt{public/calendario.php} (formulario \texttt{actividad}).}
+\campo{Precondiciones}{Sesión con uno de los roles indicados.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El usuario captura los datos y guarda.
+    \item El sistema valida fechas reales (formato y existencia) y longitud del nombre (máx. 180), y registra la actividad a su nombre.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Fecha inexistente o mal formada, fin anterior al inicio o nombre vacío: se muestra el error sin error del servidor.
+    \item Un alumno intenta crearla: el formulario no se procesa.
+    \item Sin token CSRF: no se registra (RG-01).
+\end{alternos}}
+\campo{Postcondiciones}{La actividad aparece en el calendario.}
+\campo{Pruebas}{CAL-01, CAL-02, CAL-03, CAL-04 (E2E).}
+\end{casouso}
+
+\begin{casouso}{CU-33}{Programar presentación de TT}
+\campo{Actores}{Miembro CATT, Jefe de Academia.}
+\campo{Descripción}{Programa la presentación de TT1/TT2 de un alumno con dos directores y tres sinodales; si el alumno no tiene equipo, lo crea.}
+\campo{Archivos}{\texttt{public/calendario.php} (formulario \texttt{presentacion}).}
+\campo{Precondiciones}{Sesión de Miembro CATT o Jefe de Academia; existe al menos un participante CATT.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El usuario elige fecha, tipo de TT, alumno, dos directores y tres sinodales.
+    \item El sistema valida roles y, en una transacción, crea el equipo si hace falta (con título y descripción), vincula a los docentes, crea el evento con sus participantes y actualiza tipo y fecha del TT.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Fecha inválida, tipo distinto de TT1/TT2 o número incorrecto de docentes: se rechaza.
+    \item Usuarios sin el rol esperado o alumno sin equipo y sin título/descripción: se rechaza.
+\end{alternos}}
+\campo{Postcondiciones}{La presentación figura en el calendario de todos los participantes.}
+\campo{Pruebas}{UI-01 (pantalla, E2E); guardado validado manualmente.}
+\end{casouso}
+
+\begin{casouso}{CU-34}{Consultar directorio académico}
+\campo{Actores}{Visitante, Usuario autenticado.}
+\campo{Descripción}{Busca docentes del catálogo por nombre o unidad de aprendizaje, con paginación de 30 registros.}
+\campo{Archivos}{\texttt{public/directorio.php}.}
+\campo{Precondiciones}{Ninguna.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El usuario escribe un término y pulsa ``Buscar''.
+    \item El sistema muestra docentes, unidades de aprendizaje y si tienen cuenta en PROTTOCOL.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Sin coincidencias: ``No hay coincidencias''.
+\end{alternos}}
+\campo{Postcondiciones}{Ninguna (consulta).}
+\campo{Pruebas}{UI-01 (E2E).}
+\end{casouso}
+
+\begin{casouso}{CU-35}{Consultar evaluación del protocolo}
+\campo{Actores}{Alumno, Director, Sinodal, Profesor de seguimiento, Miembro CATT.}
+\campo{Descripción}{Muestra las observaciones de la CATT y los dictámenes y respuestas de los sinodales de una entrega.}
+\campo{Archivos}{\texttt{public/verEvaluacionProtocolo.php}; \texttt{app/protocolos.php} (\texttt{evaluacionesDeFormato}, \texttt{puedeVerFormato}).}
+\campo{Precondiciones}{Sesión iniciada y permiso sobre el protocolo.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El usuario elige ``Ver evaluación'' en su panel.
+    \item El sistema muestra revisor CATT, observaciones y evaluaciones de los sinodales (al alumno, sin datos internos de los evaluadores).
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Protocolo inexistente o sin permiso: se redirige al panel del rol con un mensaje.
+\end{alternos}}
+\campo{Postcondiciones}{Ninguna (consulta).}
+\campo{Pruebas}{Validación manual (permisos compartidos con PRO-03/PRO-04).}
+\end{casouso}
+
+\begin{casouso}{CU-36}{Descargar PDF del protocolo}
+\campo{Actores}{Alumno integrante, docentes del equipo, Miembro CATT.}
+\campo{Descripción}{Descarga el archivo PDF de una entrega del protocolo.}
+\campo{Archivos}{\texttt{public/descargarFormato.php}; \texttt{app/protocolos.php} (\texttt{puedeVerFormato}).}
+\campo{Precondiciones}{Sesión iniciada.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El usuario pulsa el enlace del protocolo.
+    \item El sistema verifica permiso y envía el PDF.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Sin sesión: se pide iniciar sesión.
+    \item Usuario ajeno al equipo: se niega la descarga.
+\end{alternos}}
+\campo{Postcondiciones}{Ninguna (descarga).}
+\campo{Pruebas}{PRO-03, PRO-04 (E2E).}
+\end{casouso}
+
+\begin{casouso}{CU-37}{Asignar tipo de TT (TT1/TT2)}
+\campo{Actores}{Miembro CATT.}
+\campo{Descripción}{Define o corrige el tipo de un TT para habilitar Formulario 1 y Acuse.}
+\campo{Archivos}{\texttt{public/formulario1.php} (acción \texttt{asignar\_tipo\_tt}); \texttt{app/formulario1.php} (\texttt{formulario1AsignarTipoTT}).}
+\campo{Precondiciones}{Sesión de Miembro CATT; el TT existe y aún no tiene formularios asociados.}
+\campo{Flujo principal}{\begin{pasos}
+    \item El miembro CATT elige el TT y el tipo.
+    \item El sistema valida y actualiza el tipo.
+\end{pasos}}
+\campo{Flujos alternos}{\begin{alternos}
+    \item Valor distinto de TT1/TT2: se rechaza.
+    \item El TT ya tiene un formulario asociado: el tipo no se puede modificar.
+\end{alternos}}
+\campo{Postcondiciones}{El TT tiene tipo asignado.}
+\campo{Pruebas}{Validación manual (el tipo asignado en CU-06 se valida en PRO-11).}
+\end{casouso}
+
+% ===========================================================================
+\clearpage
+\section{Matriz de trazabilidad y validación}
 
 \small
-\begin{longtable}{|p{0.85cm}|p{2.45cm}|p{2.15cm}|p{3.35cm}|p{1.8cm}|p{2.15cm}|}
+\begin{longtable}{|p{0.95cm}|p{3.0cm}|p{2.5cm}|p{4.1cm}|p{2.9cm}|p{1.85cm}|}
 \hline
 \textbf{CU} & \textbf{Caso de uso} & \textbf{Actor(es)} & \textbf{Módulo / archivo PHP} & \textbf{Prueba(s)} & \textbf{Estado}\\
 \hline
@@ -249,65 +1077,103 @@ La columna de pruebas identifica evidencia de \texttt{tests/run\_tests.php}; cua
 \hline
 \endlastfoot
 
-CU-01 & Enviar o reenviar protocolo & Alumno & \texttt{public/tramiteProtocolo.php} & -- & Validación manual\\
+CU-01 & Enviar o reenviar protocolo & Alumno & \texttt{public/tramiteProtocolo.php} & PRO-01, PRO-07, V2-02, EQ-03, EQ-05 & Validado - PASS\\
 \hline
-CU-02 & Crear equipo y asignar docentes iniciales & CATT & \texttt{app/equipos.php}; \texttt{public/panelMiembroCatt.php} & -- & Validación manual\\
+CU-02 & Crear equipo y asignar docentes iniciales & CATT & \texttt{app/equipos.php}; \texttt{public/panelMiembroCatt.php} & EQ-01, EQ-02, EQ-05 & Validado - PASS\\
 \hline
-CU-03 & Revisar, autorizar o rechazar protocolo & CATT & \texttt{public/panelMiembroCatt.php} & -- & Validación manual\\
+CU-03 & Revisar, autorizar o rechazar protocolo & CATT & \texttt{public/panelMiembroCatt.php} & PRO-05, PRO-06, PRO-08, EQ-04 & Validado - PASS\\
 \hline
-CU-04 & Asignar tres sinodales & CATT; Sinodal & \texttt{public/panelMiembroCatt.php} & -- & Validación manual\\
+CU-04 & Asignar tres sinodales & CATT; Sinodal & \texttt{public/panelMiembroCatt.php} & PRO-08, EQ-04 & Validado - PASS\\
 \hline
-CU-05 & Evaluar protocolo y emitir dictamen & Sinodal & \texttt{public/evaluarProtocolo.php}; \texttt{app/protocolos.php} & -- & Validación manual\\
+CU-05 & Evaluar protocolo y emitir dictamen & Sinodal & \texttt{public/evaluarProtocolo.php}; \texttt{app/protocolos.php} & PRO-09, PRO-10, V2-01, V2-03--V2-05 & Validado - PASS\\
 \hline
-CU-06 & Asignar número y liberar TT & CATT; Alumno; Sinodal; Profesor de Seguimiento & \texttt{app/protocolos.php}; \texttt{public/panelMiembroCatt.php} & DB-02 (esquema) & Validación manual\\
+CU-06 & Asignar número y liberar TT & CATT; Alumno; Sinodal; Profesor de Seguimiento & \texttt{app/protocolos.php}; \texttt{public/panelMiembroCatt.php} & PRO-11, PRO-12, V2-06, DB-02 & Validado - PASS\\
 \hline
-CU-07 & Asignar o actualizar Director y Profesor de Seguimiento & CATT; Director; Profesor de Seguimiento & \texttt{app/protocolos.php}; \texttt{public/panelMiembroCatt.php} & DB-01 (esquema) & Validación manual\\
+CU-07 & Asignar o actualizar Director y Profesor de Seguimiento & CATT; Director; Profesor de Seguimiento & \texttt{app/protocolos.php}; \texttt{public/panelMiembroCatt.php} & SEG-05, DB-01 & Validado - PASS\\
 \hline
-CU-08 & Consultar protocolo y datos del TT & Alumno; Director; Sinodal; Profesor de Seguimiento; CATT & \texttt{public/panelAlumno.php}; \texttt{public/panelProfesor.php}; \texttt{public/panelMiembroCatt.php} & -- & Validación manual\\
+CU-08 & Consultar protocolo y datos del TT & Alumno; Director; Sinodal; Profesor de Seguimiento; CATT & \texttt{public/panelAlumno.php}; \texttt{public/panelProfesor.php}; \texttt{public/panelMiembroCatt.php} & AUT-05, AUT-06, UI-01 & Validado - PASS\\
 \hline
-CU-09 & Recibir avisos de protocolo y asignaciones & Alumno; CATT; Director; Sinodal; Profesor de Seguimiento & \texttt{app/notificaciones.php}; \texttt{public/tramiteProtocolo.php}; \texttt{public/panelMiembroCatt.php} & NT-01, NT-02 (helper) & Validación manual\\
+CU-09 & Recibir avisos de protocolo y asignaciones & Alumno; CATT; Director; Sinodal; Profesor de Seguimiento & \texttt{app/notificaciones.php}; \texttt{public/tramiteProtocolo.php}; \texttt{public/panelMiembroCatt.php} & PRO-02, PRO-06, PRO-12, NT-01, NT-02 & Validado - PASS\\
 \hline
-CU-10 & Crear Formulario 1 & Alumno & \texttt{public/formulario1.php}; \texttt{app/formulario1.php} & -- & Validación manual\\
+CU-10 & Crear Formulario 1 & Alumno & \texttt{public/formulario1.php}; \texttt{app/formulario1.php} & FM1-01, FM1-02 & Validado - PASS\\
 \hline
-CU-11 & Subir firma PDF del Formulario 1 & Alumno; Director; Sinodal; Profesor de Seguimiento & \texttt{app/formulario1.php}; \texttt{app/pdf.php} & PDF-02, PDF-03 (archivo) & Validación manual\\
+CU-11 & Subir firma PDF del Formulario 1 & Alumno; Director; Sinodal; Profesor de Seguimiento & \texttt{app/formulario1.php}; \texttt{app/pdf.php} & FM1-03, FM1-04, PDF-02, PDF-03 & Validado - PASS\\
 \hline
-CU-12 & Validar PDF y generar PNG & Alumno; Director; Sinodal; Profesor de Seguimiento & \texttt{app/pdf.php} & PDF-01 & Validado - PASS\\
+CU-12 & Validar PDF y generar PNG & Sistema & \texttt{app/pdf.php} & PDF-01--PDF-03, FM1-04, ACU-03, SEG-04 & Validado - PASS\\
 \hline
-CU-13 & Crear Acuse de Recibo & Alumno & \texttt{public/acuseReporteTecnico.php}; \texttt{app/acuses\_reporte\_tecnico.php} & -- & Validación manual\\
+CU-13 & Crear Acuse de Recibo & Alumno & \texttt{public/acuseReporteTecnico.php}; \texttt{app/acuses\_reporte\_tecnico.php} & ACU-01 & Validado - PASS\\
 \hline
-CU-14 & Registrar recepción y firma del Acuse & Director; Sinodal; Profesor de Seguimiento & \texttt{public/acuseReporteTecnico.php}; \texttt{app/acuses\_reporte\_tecnico.php}; \texttt{app/pdf.php} & F2-01, PDF-02, PDF-03 & Validación manual\\
+CU-14 & Registrar recepción y firma del Acuse & Director; Sinodal; Profesor de Seguimiento & \texttt{public/acuseReporteTecnico.php}; \texttt{app/acuses\_reporte\_tecnico.php}; \texttt{app/pdf.php} & ACU-02--ACU-04, F2-01 & Validado - PASS\\
 \hline
-CU-15 & Validar, aprobar o rechazar Formularios 1 y 2 & CATT & \texttt{app/formulario1.php}; \texttt{app/acuses\_reporte\_tecnico.php}; \texttt{public/formulario1.php}; \texttt{public/acuseReporteTecnico.php} & -- & Validación manual\\
+CU-15 & Validar, aprobar o rechazar Formularios 1 y 2 & CATT & \texttt{app/formulario1.php}; \texttt{app/acuses\_reporte\_tecnico.php}; \texttt{public/formulario1.php}; \texttt{public/acuseReporteTecnico.php} & FM1-06, ACU-05 & Validado - PASS\\
 \hline
-CU-16 & Descargar documento aprobado en periodo permitido & Alumno & \texttt{app/formulario1.php}; \texttt{app/acuses\_reporte\_tecnico.php}; \texttt{public/descargarFormulario1.php}; \texttt{public/descargarAcuseReporteTecnico.php} & F1-01--F1-03, F2-02--F2-03 & Validado - PASS\\
+CU-16 & Descargar documento aprobado en periodo permitido & Alumno & \texttt{public/descargarFormulario1.php}; \texttt{public/descargarAcuseReporteTecnico.php} & FM1-06, ACU-05, F1-01--F1-03, F2-02--F2-03 & Validado - PASS\\
 \hline
-CU-17 & Recibir avisos de firmas y decisiones CATT & Alumno; Director; Sinodal; Profesor de Seguimiento; CATT & \texttt{app/notificaciones.php}; \texttt{app/formulario1.php}; \texttt{app/acuses\_reporte\_tecnico.php} & NT-01, NT-02 (helper) & Validación manual\\
+CU-17 & Recibir avisos de firmas y decisiones CATT & Alumno; Director; Sinodal; Profesor de Seguimiento; CATT & \texttt{app/notificaciones.php}; \texttt{app/formulario1.php}; \texttt{app/acuses\_reporte\_tecnico.php} & FM1-05, ACU-04, NT-01, NT-02 & Validado - PASS\\
 \hline
-CU-18 & Configurar seguimiento y registrar sesión & Profesor de Seguimiento & \texttt{public/seguimientoTT.php}; \texttt{app/seguimientos\_tt.php} & -- & Validación manual\\
+CU-18 & Configurar seguimiento y registrar sesión & Profesor de Seguimiento & \texttt{public/seguimientoTT.php}; \texttt{app/seguimientos\_tt.php} & SEG-01, SEG-02 & Validado - PASS\\
 \hline
-CU-19 & Validar avance acumulado menor o igual a 100\% & Profesor de Seguimiento & \texttt{app/seguimientos\_tt.php} & F3-01, F3-02 & Validado - PASS\\
+CU-19 & Validar avance acumulado menor o igual a 100\% & Sistema & \texttt{app/seguimientos\_tt.php} & SEG-03, F3-01, F3-02 & Validado - PASS\\
 \hline
-CU-20 & Registrar asistencia y firma bilateral & Alumno; Profesor de Seguimiento & \texttt{public/seguimientoTT.php}; \texttt{app/seguimientos\_tt.php}; \texttt{app/pdf.php} & F3-03 (fixture) & Validación manual\\
+CU-20 & Registrar asistencia y firma bilateral & Alumno; Profesor de Seguimiento & \texttt{public/seguimientoTT.php}; \texttt{app/seguimientos\_tt.php}; \texttt{app/pdf.php} & SEG-04, F3-03 & Validado - PASS\\
 \hline
-CU-21 & Consultar o exportar seguimiento TT & Alumno; Profesor de Seguimiento; CATT & \texttt{public/seguimientoTT.php}; \texttt{public/descargarSeguimientoTT.php}; \texttt{app/seguimientos\_tt.php} & F3-03 (datos) & Validación manual\\
+CU-21 & Consultar o exportar seguimiento TT & Alumno; Profesor de Seguimiento; CATT & \texttt{public/seguimientoTT.php}; \texttt{public/descargarSeguimientoTT.php} & SEG-04 & Validado - PASS\\
 \hline
 CU-22 & Notificar nueva sesión y asistencia registrada & Alumno; Profesor de Seguimiento & \texttt{app/seguimientos\_tt.php}; \texttt{app/notificaciones.php} & NT-01, NT-02 (helper) & Validación manual\\
 \hline
-CU-23 & Abrir notificación y marcarla como leída & Todos los roles autenticados & \texttt{app/views/header.php}; \texttt{app/notificaciones.php}; \texttt{public/notificaciones\_accion.php} & NT-01, NT-02 & Validado - PASS\\
+CU-23 & Abrir notificación y marcarla como leída & Todos los roles autenticados & \texttt{public/notificaciones\_accion.php}; \texttt{app/notificaciones.php} & NOT-01, NOT-02, NOT-04, NT-01, NT-02 & Validado - PASS\\
 \hline
-CU-24 & Marcar todas las notificaciones como leídas & Todos los roles autenticados & \texttt{app/views/header.php}; \texttt{app/notificaciones.php}; \texttt{public/notificaciones\_accion.php} & -- & Validación manual\\
+CU-24 & Marcar todas las notificaciones como leídas & Todos los roles autenticados & \texttt{public/notificaciones\_accion.php}; \texttt{app/notificaciones.php} & NOT-03 & Parcial (CSRF) - PASS\\
+\hline
+CU-25 & Registrarse como alumno & Visitante & \texttt{public/registro.php} & AUT-03, AUT-04 & Validado - PASS\\
+\hline
+CU-26 & Iniciar sesión & Visitante & \texttt{public/login.php}; \texttt{app/auth.php} & AUT-01, AUT-02, AUT-07 & Validado - PASS\\
+\hline
+CU-27 & Cerrar sesión & Usuario autenticado & \texttt{public/logout.php}; \texttt{app/auth.php} & AUT-06 (indirecta) & Validación manual\\
+\hline
+CU-28 & Dar de alta usuario con roles & Administrador & \texttt{public/panelAdmin.php} & ADM-01, ADM-02, SEG-CSRF-02, INS-03 & Validado - PASS\\
+\hline
+CU-29 & Actualizar roles de un usuario & Administrador & \texttt{public/panelAdmin.php} & ADM-03 & Validado - PASS\\
+\hline
+CU-30 & Dar de baja usuario & Administrador & \texttt{public/panelAdmin.php} & SEG-CSRF-01, SEG-XSS-01 & Validado - PASS\\
+\hline
+CU-31 & Consultar calendario institucional & Visitante; Usuario autenticado & \texttt{public/calendario.php} & INS-02, UI-01 & Validado - PASS\\
+\hline
+CU-32 & Agregar actividad al calendario & Director; CATT; Jefe de Academia & \texttt{public/calendario.php} & CAL-01--CAL-04 & Validado - PASS\\
+\hline
+CU-33 & Programar presentación de TT & CATT; Jefe de Academia & \texttt{public/calendario.php} & UI-01 (pantalla) & Validación manual\\
+\hline
+CU-34 & Consultar directorio académico & Visitante; Usuario autenticado & \texttt{public/directorio.php} & UI-01 & Validado - PASS\\
+\hline
+CU-35 & Consultar evaluación del protocolo & Alumno; Docentes; CATT & \texttt{public/verEvaluacionProtocolo.php} & -- & Validación manual\\
+\hline
+CU-36 & Descargar PDF del protocolo & Alumno; Docentes; CATT & \texttt{public/descargarFormato.php} & PRO-03, PRO-04 & Validado - PASS\\
+\hline
+CU-37 & Asignar tipo de TT (TT1/TT2) & CATT & \texttt{public/formulario1.php}; \texttt{app/formulario1.php} & PRO-11 (indirecta) & Validación manual\\
 \hline
 \end{longtable}
 \normalsize
 
-\section*{Notas de lectura de la matriz}
+\subsection*{Pruebas transversales}
 
 \begin{itemize}
-    \item \textbf{DB-01} comprueba que exista el rol \texttt{profesor\_seguimiento}; \textbf{DB-02} comprueba que \texttt{TT.fecha\_presentacion} sea de tipo fecha. No son pruebas de los formularios de asignación o liberación.
+    \item \textbf{INS-01--INS-05}: instalación desde cero (esquema, calendario y departamentos precargados, migraciones y sembrado de demostración).
+    \item \textbf{SEG-CSRF-01/02, CAL-02, EQ-01, NOT-03}: los formularios rechazan peticiones sin token CSRF (RG-01).
+    \item \textbf{SEG-XSS-01}: los nombres capturados por usuarios no se pueden inyectar en JavaScript (RG-02).
+    \item \textbf{DIC-01}: los formularios manuales de dictamen de los paneles no informan un éxito que no se guarda.
+    \item \textbf{UI-01 y LOG-01}: todas las pantallas de cada rol responden sin errores PHP y el registro del servidor queda limpio.
+\end{itemize}
+
+\section{Notas de lectura de la matriz}
+
+\begin{itemize}
+    \item \textbf{Validado - PASS}: el flujo principal y sus excepciones relevantes se ejecutaron por HTTP en \texttt{tests/pruebas\_e2e.php} y aprobaron.
+    \item \textbf{Validación manual}: el caso sólo se cubre de forma indirecta o en componentes; se recomienda verificarlo en el navegador.
+    \item \textbf{DB-01} comprueba que exista el rol \texttt{profesor\_seguimiento}; \textbf{DB-02} comprueba que \texttt{TT.fecha\_presentacion} sea de tipo fecha.
     \item \textbf{PDF-01} ejecuta la conversión PDF a PNG y comprueba que el resultado no esté vacío. \textbf{PDF-02} rechaza una extensión que no sea PDF y \textbf{PDF-03} rechaza un archivo mayor a 1 MB.
-    \item \textbf{F1-01--F1-03} comprueban el bloqueo por aprobación y la disponibilidad del Formulario 1 desde siete días antes. \textbf{F2-01} comprueba el medio de entrega; \textbf{F2-02--F2-03} comprueban el bloqueo/apertura de descarga del Acuse según su estado.
-    \item \textbf{F3-01--F3-02} ejercitan la regla de suma del avance. \textbf{F3-03} comprueba las firmas/asistencias presentes en un fixture de base de datos; no invoca el endpoint de carga.
-    \item \textbf{NT-01--NT-02} validan aislamiento de notificaciones entre usuarios, conteo y marcado individual condicionado por propietario. No ejercitan los disparadores automáticos de cada flujo ni el endpoint de marcado masivo; por eso esos casos figuran como validación manual.
+    \item \textbf{F1-01--F1-03} comprueban el bloqueo por aprobación y la disponibilidad del Formulario 1 desde siete días antes. \textbf{F2-01} comprueba el medio de entrega; \textbf{F2-02--F2-03} comprueban el bloqueo/apertura de descarga del Acuse según su estado. No deben confundirse con \textbf{FM1-xx}, las pruebas E2E del Formulario 1.
+    \item \textbf{F3-01--F3-02} ejercitan la regla de suma del avance. \textbf{F3-03} comprueba las firmas/asistencias presentes en un fixture de base de datos.
+    \item \textbf{NT-01--NT-02} validan aislamiento de notificaciones entre usuarios, conteo y marcado individual condicionado por propietario.
 \end{itemize}
 
 \end{document}

@@ -7,6 +7,14 @@ $userRoles = $user['roles'] ?? [];
 $canManage = (bool) array_intersect($userRoles, ['director', 'miembroCatt', 'jefeAcademia']);
 $canAssignPresentations = (bool) array_intersect($userRoles, ['miembroCatt', 'jefeAcademia']);
 $error = null;
+$fechaValidaCalendario = static function (string $fecha): bool {
+    return preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha) === 1
+        && checkdate((int) substr($fecha, 5, 2), (int) substr($fecha, 8, 2), (int) substr($fecha, 0, 4));
+};
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !csrfValid()) {
+    flash('error', 'La sesión expiró. Vuelve a cargar la página e intenta de nuevo.');
+    redirect('calendario.php');
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['formulario'] ?? '') === 'presentacion' && $canAssignPresentations) {
     $fecha = trim($_POST['fecha_presentacion'] ?? '');
     $tipoTT = $_POST['tipo_tt'] ?? '';
@@ -112,12 +120,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['formulario'] ?? '') === 'p
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['formulario'] ?? '') === 'actividad' && $canManage) {
-    $fecha = $_POST['fecha'] ?? '';
-    $fechaFin = $_POST['fecha_fin'] ?? '';
-    $actividad = trim($_POST['actividad'] ?? '');
-    $descripcion = trim($_POST['descripcion'] ?? '');
+    $fecha = trim((string) ($_POST['fecha'] ?? ''));
+    $fechaFin = trim((string) ($_POST['fecha_fin'] ?? ''));
+    $actividad = trim((string) ($_POST['actividad'] ?? ''));
+    $descripcion = trim((string) ($_POST['descripcion'] ?? ''));
     if ($fecha === '' || $actividad === '') {
         $error = 'La fecha y el nombre de la actividad son obligatorios.';
+    } elseif (!$fechaValidaCalendario($fecha) || ($fechaFin !== '' && !$fechaValidaCalendario($fechaFin))) {
+        $error = 'Captura fechas válidas con el formato AAAA-MM-DD.';
+    } elseif (mb_strlen($actividad) > 180) {
+        $error = 'El nombre de la actividad no puede superar 180 caracteres.';
     } elseif ($fechaFin !== '' && $fechaFin < $fecha) {
         $error = 'La fecha final no puede ser anterior a la fecha de inicio.';
     } else {
@@ -195,6 +207,7 @@ require __DIR__ . '/../app/views/header.php';
 <section class="new-activity">
     <div><p class="eyebrow">Asignación CATT</p><h2>Programar presentación TT</h2><p>Asigna una fecha, dos directores y tres sinodales al estudiante.</p></div>
     <form method="post" class="activity-form">
+        <?= csrfField() ?>
         <input type="hidden" name="formulario" value="presentacion">
         <label for="tipo_tt">Trabajo terminal</label>
         <select id="tipo_tt" name="tipo_tt" required><option value="">Selecciona TT1 o TT2</option><option value="TT1">TT1</option><option value="TT2">TT2</option></select>
@@ -213,6 +226,6 @@ require __DIR__ . '/../app/views/header.php';
 </section>
 <?php endif; ?>
 <?php if ($canManage): ?>
-<section id="nueva-actividad" class="new-activity"><div><p class="eyebrow">Gestión</p><h2>Agregar una actividad</h2><p>Completa los datos para compartirla con la comunidad.</p></div><form method="post" class="activity-form"><input type="hidden" name="formulario" value="actividad"><label for="fecha">Fecha de inicio</label><input id="fecha" name="fecha" type="date" required><label for="fecha_fin">Fecha final <span>(opcional)</span></label><input id="fecha_fin" name="fecha_fin" type="date"><label for="actividad">Actividad</label><input id="actividad" name="actividad" required placeholder="Nombre de la actividad"><label for="descripcion">Descripción <span>(opcional)</span></label><textarea id="descripcion" name="descripcion" rows="3"></textarea><button class="button button-primary" type="submit">Publicar actividad</button></form></section>
+<section id="nueva-actividad" class="new-activity"><div><p class="eyebrow">Gestión</p><h2>Agregar una actividad</h2><p>Completa los datos para compartirla con la comunidad.</p></div><form method="post" class="activity-form"><?= csrfField() ?><input type="hidden" name="formulario" value="actividad"><label for="fecha">Fecha de inicio</label><input id="fecha" name="fecha" type="date" required><label for="fecha_fin">Fecha final <span>(opcional)</span></label><input id="fecha_fin" name="fecha_fin" type="date"><label for="actividad">Actividad</label><input id="actividad" name="actividad" required placeholder="Nombre de la actividad"><label for="descripcion">Descripción <span>(opcional)</span></label><textarea id="descripcion" name="descripcion" rows="3"></textarea><button class="button button-primary" type="submit">Publicar actividad</button></form></section>
 <?php endif; ?>
 <?php require __DIR__ . '/../app/views/footer.php'; ?>

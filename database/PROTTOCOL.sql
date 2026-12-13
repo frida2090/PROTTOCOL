@@ -69,6 +69,15 @@ CREATE TABLE Academia_Departamento (
         UNIQUE (Nombre, AcadId) -- Evita que existan dos departamentos con el mismo nombre en la misma academia
 );
 
+-- Departamentos base: sin ellos el administrador no puede dar de alta personal (Empleado.DeptId es obligatorio)
+INSERT INTO Academia (Nombre) VALUES ('Escuela Superior de Cómputo');
+SET @academia_escom = LAST_INSERT_ID();
+INSERT INTO Academia_Departamento (Nombre, AcadId) VALUES
+    ('Ciencias e Ingeniería de la Computación', @academia_escom),
+    ('Ingeniería en Sistemas Computacionales', @academia_escom),
+    ('Formación Básica', @academia_escom),
+    ('Formación Integral e Institucional', @academia_escom);
+
 CREATE TABLE Empleado(
     UserId INT UNSIGNED PRIMARY KEY,
     NumeroEmpleado VARCHAR(30) NOT NULL UNIQUE,
@@ -596,7 +605,7 @@ FROM (
   UNION ALL SELECT '2027-02-08', '2027-02-12', 'Segunda evaluación de protocolos (TTR)', '8 al 12 de febrero de 2027'
   UNION ALL SELECT '2027-02-15', NULL, 'Entrega de dictámenes reestructurados (TTR)', NULL
 ) datos
-JOIN Usuarios u ON u.Email = 'profesor@catt.local';
+JOIN Usuarios u ON u.Email = 'admin@prottocol.com.mx';
 
 CREATE TABLE notificaciones (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -625,5 +634,6 @@ VALUES
     ('20261124_actualizacion_esquema_tt.sql'),
     ('20261124_02_agregar_rol_profesor_seguimiento.sql'),
     ('20261130_agregar_tipo_tt.sql'),
-    ('20261202_notificaciones.sql');
+    ('20261202_notificaciones.sql'),
+    ('20261213_datos_base_instalacion.sql');
 

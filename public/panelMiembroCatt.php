@@ -15,6 +15,12 @@ if($user['rol'] !== 'miembroCatt') {
     redirect('login.php');
 }
 
+// Toda acción POST del panel exige el token CSRF de la sesión.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !csrfValid()) {
+    flash('error', 'La sesión expiró. Vuelve a abrir la lista e intenta de nuevo.');
+    redirect('panelMiembroCatt.php');
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['formulario'] ?? '') === 'asignar_academicos') {
     try {
         if (!csrfValid()) {
@@ -46,26 +52,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['formulario'] ?? '') === 'a
     redirect('panelMiembroCatt.php?modal=asignar_academicos');
 }
 
-// Registro de dictámenes emitidos por el miembro CATT
+// El registro manual de dictámenes no tiene almacenamiento: no se debe confirmar algo que no se guarda.
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['formulario'] ?? '') === 'dictamen') {
-    $tipoDictamen   = trim($_POST['tipo_dictamen'] ?? '');
-    $noBoletaAlumno = trim($_POST['no_boleta_alumno'] ?? '');
-    $resultado      = trim($_POST['resultado'] ?? '');
-    $comentarios    = trim($_POST['comentarios'] ?? '');
-
-    $tiposPermitidos      = ['protocolo', 'trabajo-terminal-i', 'trabajo-terminal-ii'];
-    $resultadosPermitidos = ['aprobado', 'observaciones', 'rechazado'];
-
-    if (
-        in_array($tipoDictamen, $tiposPermitidos, true)
-        && $noBoletaAlumno !== ''
-        && in_array($resultado, $resultadosPermitidos, true)
-    ) {
-        flash('success', 'El dictamen fue registrado correctamente y quedará disponible para el alumno.');
-    } else {
-        flash('error', 'Completa el número de boleta del alumno y selecciona un tipo de trámite y un resultado válidos.');
-    }
-    redirect('panelMiembroCatt.php?modal=formatos');
+    flash('error', 'El registro manual de dictámenes aún no está disponible. Autoriza o rechaza los protocolos desde "Protocolos por revisar".');
+    redirect('panelMiembroCatt.php?modal=revisiones');
 }
 
 // Autorización de protocolos enviados por los alumnos (asigna los 3 sinodales)
@@ -79,9 +69,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['formulario'] ?? '') === 'a
         }
         if ($formatoId < 1) {
             throw new DomainException('Selecciona un protocolo válido.');
-        }
-        if (count($sinodales) !== 3) {
-            throw new DomainException('Selecciona exactamente tres sinodales para autorizar el protocolo.');
         }
 
         $connection = database();
@@ -98,23 +85,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['formulario'] ?? '') === 'a
         }
         $equipoId = (int) $formato['EquipoId'];
 
-        $marcas = implode(', ', array_fill(0, count($sinodales), '?'));
-        $rolQuery = $connection->prepare("SELECT UserId FROM Usuario_Roles WHERE Rol = 'sinodal' AND UserId IN ({$marcas}) FOR UPDATE");
-        $rolQuery->execute($sinodales);
-        if (count($rolQuery->fetchAll()) !== 3) {
-            throw new DomainException('Algún seleccionado no existe o no tiene el rol de sinodal.');
+        // Un equipo registrado por la CATT ya trae sus tres sinodales: se conservan.
+        $sinodalesActualesQuery = $connection->prepare("SELECT COUNT(*) FROM Equipo_Asignacion WHERE EquipoId = ? AND Rol = 'sinodal' FOR UPDATE");
+        $sinodalesActualesQuery->execute([$equipoId]);
+        $sinodalesActuales = (int) $sinodalesActualesQuery->fetchColumn();
+        $conservarSinodales = $sinodalesActuales === 3 && !$sinodales;
+        if (!$conservarSinodales && ($sinodalesActuales !== 0 || count($sinodales) !== 3)) {
+            throw new DomainException($sinodalesActuales === 3
+                ? 'Este equipo ya tiene sus tres sinodales; autorízalo sin seleccionar sinodales nuevos.'
+                : 'Selecciona exactamente tres sinodales para autorizar el protocolo.');
         }
 
-        $enEquipoQuery = $connection->prepare("SELECT UserId FROM Equipo_Asignacion WHERE EquipoId = ? AND UserId IN ({$marcas})");
-        $enEquipoQuery->execute(array_merge([$equipoId], $sinodales));
-        if ($enEquipoQuery->fetch()) {
-            throw new DomainException('Algún sinodal seleccionado ya está asignado a este equipo (por ejemplo, es uno de sus directores).');
-        }
+        if (!$conservarSinodales) {
+            $marcas = implode(', ', array_fill(0, count($sinodales), '?'));
+            $rolQuery = $connection->prepare("SELECT UserId FROM Usuario_Roles WHERE Rol = 'sinodal' AND UserId IN ({$marcas}) FOR UPDATE");
+            $rolQuery->execute($sinodales);
+            if (count($rolQuery->fetchAll()) !== 3) {
+                throw new DomainException('Algún seleccionado no existe o no tiene el rol de sinodal.');
+            }
 
-        $limitQuery = $connection->prepare("SELECT UserId, COUNT(*) AS total FROM EmpleadoEquipo WHERE UserId IN ({$marcas}) GROUP BY UserId HAVING total >= " . MAX_EQUIPOS_POR_DOCENTE);
-        $limitQuery->execute($sinodales);
-        if ($limitQuery->fetch()) {
-            throw new DomainException('Algún sinodal seleccionado ya alcanzó el máximo de ' . MAX_EQUIPOS_POR_DOCENTE . ' equipos.');
+            $enEquipoQuery = $connection->prepare("SELECT UserId FROM Equipo_Asignacion WHERE EquipoId = ? AND UserId IN ({$marcas})");
+            $enEquipoQuery->execute(array_merge([$equipoId], $sinodales));
+            if ($enEquipoQuery->fetch()) {
+                throw new DomainException('Algún sinodal seleccionado ya está asignado a este equipo (por ejemplo, es uno de sus directores).');
+            }
+
+            $limitQuery = $connection->prepare("SELECT UserId, COUNT(*) AS total FROM EmpleadoEquipo WHERE UserId IN ({$marcas}) GROUP BY UserId HAVING total >= " . MAX_EQUIPOS_POR_DOCENTE);
+            $limitQuery->execute($sinodales);
+            if ($limitQuery->fetch()) {
+                throw new DomainException('Algún sinodal seleccionado ya alcanzó el máximo de ' . MAX_EQUIPOS_POR_DOCENTE . ' equipos.');
+            }
         }
 
         $update = $connection->prepare("UPDATE Formatos_Subidos SET Status = 'Aprobado', UserId = ?, FechaRevision = CURRENT_TIMESTAMP WHERE FormatoId = ? AND Status = 'Pendiente'");
@@ -203,6 +203,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['formulario'] ?? '') === 'r
         if ($update->rowCount() !== 1) {
             throw new DomainException('El protocolo ya fue procesado por la CATT.');
         }
+
+        $alumnosRechazoQuery = $connection->prepare('SELECT UserId FROM Estudiante WHERE EquipoId = ?');
+        $alumnosRechazoQuery->execute([(int) $formato['EquipoId']]);
+        notificarUsuarios(
+            $connection,
+            $alumnosRechazoQuery->fetchAll(PDO::FETCH_COLUMN),
+            'Protocolo rechazado por la CATT',
+            'La CATT rechazó tu protocolo. Revisa las observaciones, corrígelo y vuelve a enviarlo.',
+            'rechazado',
+            'tramiteProtocolo.php'
+        );
 
         $connection->commit();
         flash('success', 'El protocolo fue rechazado con observaciones. El alumno podrá corregirlo y volver a enviarlo.');
@@ -305,6 +316,7 @@ if ($modal === 'revisiones') {
         $pendiente['integrantes'] = integrantesDeEquipo($db, $equipoId);
         $pendiente['docentes'] = docentesDeEquipo($db, $equipoId);
         $pendiente['sinodalesDisponibles'] = sinodalesElegiblesParaEquipo($db, $equipoId);
+        $pendiente['sinodalesAsignados'] = sinodalesAsignados($db, $equipoId);
         $protocolosPendientes[] = $pendiente;
     }
 }
@@ -471,6 +483,9 @@ $protocolosPendientesCount = (int) database()->query("SELECT COUNT(*) FROM Forma
                                     <?= csrfField() ?>
                                     <input type="hidden" name="formulario" value="autorizar_protocolo">
                                     <input type="hidden" name="formato_id" value="<?= (int) $pendiente['FormatoId'] ?>">
+                                    <?php if (count($pendiente['sinodalesAsignados']) === 3): ?>
+                                    <p class="field-hint">Este equipo ya tiene asignados sus tres sinodales: <?= e(implode(', ', array_map('nombreDeUsuario', $pendiente['sinodalesAsignados']))) ?>. Se conservarán al autorizar.</p>
+                                    <?php else: ?>
                                     <label for="sinodales-<?= (int) $pendiente['FormatoId'] ?>">Selecciona exactamente tres sinodales (usa Ctrl para elegir varios)</label>
                                     <select id="sinodales-<?= (int) $pendiente['FormatoId'] ?>" name="sinodales[]" multiple size="6" class="multi-select" required>
                                         <?php foreach ($pendiente['sinodalesDisponibles'] as $sinodal): ?>
@@ -479,6 +494,7 @@ $protocolosPendientesCount = (int) database()->query("SELECT COUNT(*) FROM Forma
                                     </select>
                                     <?php if (count($pendiente['sinodalesDisponibles']) < 3): ?>
                                         <p class="field-hint">Hay menos de tres sinodales elegibles para este equipo (los directores del propio protocolo no se ofrecen como sinodales). Registra más docentes con rol sinodal para poder autorizar.</p>
+                                    <?php endif; ?>
                                     <?php endif; ?>
                                     <button class="button button-primary" type="submit">Autorizar protocolo</button>
                                 </form>
@@ -645,6 +661,7 @@ $protocolosPendientesCount = (int) database()->query("SELECT COUNT(*) FROM Forma
             <p class="eyebrow">Equipos de TT</p><h2 id="modal-equipos-title">Asignar equipo de TT</h2>
             <p class="modal-intro">El representante será el primer estudiante en orden alfabético. Cada docente puede tener máximo <?= MAX_EQUIPOS_POR_DOCENTE ?> equipos. Usa Ctrl para elegir varias opciones.</p>
             <form method="post" class="modal-form">
+                <?= csrfField() ?>
                 <input type="hidden" name="formulario" value="equipo">
 
                 <label for="titulo_equipo">Título del protocolo</label>
@@ -680,6 +697,7 @@ $protocolosPendientesCount = (int) database()->query("SELECT COUNT(*) FROM Forma
             <button class="modal-close" type="button" data-close-modal aria-label="Cerrar">×</button>
             <p class="eyebrow">Nuevo dictamen</p><h2 id="modal-formatos-title">Registrar dictamen de la CATT</h2><p class="modal-intro">Captura el resultado de la revisión de un alumno.</p>
             <form method="post" class="modal-form">
+                <?= csrfField() ?>
                 <input type="hidden" name="formulario" value="dictamen">
 
                 <label for="tipo_dictamen">Tipo de trámite</label>

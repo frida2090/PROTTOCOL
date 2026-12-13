@@ -225,11 +225,22 @@ function acuseGuardarEntrega(PDO $db, int $entregaId, array $user, string $medio
             $rutasFirma['png_relativa'],
             $entregaId,
         ]);
-        $db->prepare(
+        $actualizarEstado = $db->prepare(
             "UPDATE acuses_reporte_tecnico SET estado = 'en_revision_catt' "
             . "WHERE id = ? AND estado = 'pendiente_firmas' "
             . 'AND NOT EXISTS (SELECT 1 FROM acuse_entregas WHERE acuse_id = ? AND firma_pdf_path IS NULL)'
-        )->execute([(int) $entregaActual['acuse_id'], (int) $entregaActual['acuse_id']]);
+        );
+        $actualizarEstado->execute([(int) $entregaActual['acuse_id'], (int) $entregaActual['acuse_id']]);
+        if ($actualizarEstado->rowCount() === 1) {
+            notificarUsuarios(
+                $db,
+                usuariosConRoles($db, ['miembroCatt', 'jefeAcademia']),
+                'Acuse listo para revisión',
+                'Todas las firmas del acuse #' . (int) $entregaActual['acuse_id'] . ' fueron completadas. Ya puede validarse.',
+                'accion_requerida',
+                'acuseReporteTecnico.php?id=' . (int) $entregaActual['acuse_id']
+            );
+        }
         $db->commit();
     } catch (Throwable $exception) {
         if ($db->inTransaction()) {

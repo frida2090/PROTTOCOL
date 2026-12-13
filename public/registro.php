@@ -71,7 +71,7 @@ require __DIR__ . '/../app/views/header.php';
             <div class="field-full"><button class="button button-primary" type="submit">Crear mi cuenta <span>→</span></button></div>
         </form>
         <p class="form-note">El registro crea cuentas de estudiante. Los demás roles son asignados por la administración.</p>
-        <p class="form-note">¿Ya tienes una cuenta? <a href="index.php">Inicia sesión</a></p>
+        <p class="form-note">¿Ya tienes una cuenta? <a href="login.php">Inicia sesión</a></p>
     </div>
 </section>
 <?php require __DIR__ . '/../app/views/footer.php'; ?>

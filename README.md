@@ -17,6 +17,7 @@ Sistema web que centraliza todo lo que necesitas saber de la CATT en un solo lug
 2. Instale las dependencias PHP con `composer install`.
 3. Configure las credenciales en `config/database.php` o mediante variables de entorno:
    - `DB_HOST`
+   - `DB_PORT` (opcional; por omisión el puerto de MySQL)
    - `DB_NAME`
    - `DB_USER`
    - `DB_PASS`
@@ -62,6 +63,10 @@ Los alumnos con TT clasificado crean solicitudes de actualización. Cada solicit
 
 En bases nuevas, `database/PROTTOCOL.sql` incluye las tablas para el Acuse de Recibo y los formatos de seguimiento. En bases existentes, después de las migraciones anteriores, ejecuta una sola vez y en orden `database/migrations/20261012_acuses_reporte_tecnico.sql`, `database/migrations/20261013_seguimientos_tt.sql` y `database/migrations/20261124_firmas_pdf_a_png.sql`. El alumno inicia un acuse TT-I/TT-II/TT-R; sus directores, sinodales y profesor de seguimiento asignados indican el medio de recepción y cargan su firma PDF (máximo 1 MB). Tras completar todas las firmas, la CATT puede aprobar o rechazar el acuse. El alumno descarga el PDF aprobado únicamente durante la semana previa a la fecha de presentación, hasta ese día. El profesor de seguimiento asignado configura los datos generales y sesiones del TT, con avance acumulado máximo de 100%; alumnos y profesor registran su asistencia por sesión con firma PDF. Las cargas conservan el PDF original y guardan la imagen PNG procesada. Las firmas se guardan bajo `storage/acuses_reporte_tecnico/firmas` y `storage/seguimientos_tt/firmas`, fuera del directorio público. Los PDFs del seguimiento incluyen las sesiones y anexan las firmas cargadas.
 
+### Datos base
+
+Las instalaciones nuevas incluyen los departamentos de ESCOM (necesarios para dar de alta personal, porque `Empleado.DeptId` es obligatorio) y el calendario institucional, registrado a nombre de la cuenta de administrador. En bases existentes, `php migrate.php` aplica `migrations/20261213_datos_base_instalacion.sql`, que agrega los departamentos si no hay ninguno y siembra el calendario solo si está vacío.
+
 ### Notificaciones internas
 
 Las notificaciones de protocolos, asignaciones, formularios y sesiones se guardan por usuario en `notificaciones` y aparecen en la campana del navbar. Al abrir una notificación se marca como leída y se navega al trámite; el menú también permite marcar todas como leídas. En bases existentes, ejecuta `php migrate.php` para aplicar `migrations/20261202_notificaciones.sql`; el esquema de instalaciones nuevas ya incluye la tabla.
@@ -73,6 +78,8 @@ Las respuestas Sí/No y las observaciones por pregunta del formulario de evaluac
 ## Pruebas
 
 Ejecuta `php tests/run_tests.php` desde la raíz. Las pruebas que usan PDO escriben fixtures únicamente dentro de una transacción y terminan con `rollBack()`; también requieren `DocentesEscom.pdf` y Ghostscript en `C:\Program Files\gs\gs10.08.0\bin\gswin64c.exe`.
+
+`php tests/pruebas_e2e.php` ejecuta las pruebas de extremo a extremo: crea desde cero la base desechable `prottocol_e2e_pruebas` con `database/PROTTOCOL.sql`, levanta `php -S` sobre `public/` y recorre por HTTP los flujos de cada rol (registro, alta de personal, protocolo y dictámenes, liberación del TT, Formulario 1, acuse, seguimiento, notificaciones y controles CSRF). Al terminar borra esa base y las firmas que generó en `storage/`; nunca toca `catt_prottocol`. Configura la conexión con `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER` y `TEST_DB_PASS` (el nombre en `TEST_DB_NAME` debe terminar en `_pruebas`) y el puerto web con `TEST_HTTP_PORT` (8765 por omisión).
 
 ## Estructura
 

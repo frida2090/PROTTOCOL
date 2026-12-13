@@ -15,28 +15,13 @@ if($user['rol'] !== 'profesor') {
     redirect('login.php');
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['formulario'] ?? '') === 'dictamen') {
-    $tipoDictamen   = trim($_POST['tipo_dictamen'] ?? '');
-    $noBoletaAlumno = trim($_POST['no_boleta_alumno'] ?? '');
-    $resultado      = trim($_POST['resultado'] ?? '');
-    $comentarios    = trim($_POST['comentarios'] ?? '');
-
-    $tiposPermitidos      = ['protocolo', 'trabajo-terminal-i', 'trabajo-terminal-ii'];
-    $resultadosPermitidos = ['aprobado', 'observaciones', 'rechazado'];
-
-    if (
-        in_array($tipoDictamen, $tiposPermitidos, true)
-        && $noBoletaAlumno !== ''
-        && in_array($resultado, $resultadosPermitidos, true)
-    ) {
-        // Aquí se integraría el guardado del dictamen en la base de datos
-        // (tabla de revisiones/dictámenes de la CATT), asociando al alumno,
-        // al profesor revisor ($user['id']), el tipo de documento y el resultado.
-        flash('success', 'El dictamen fue registrado correctamente y quedará disponible para el alumno.');
-    } else {
-        flash('error', 'Completa el número de boleta del alumno y selecciona un tipo de trámite y un resultado válidos.');
-    }
-    redirect('panelProfesor.php?modal=formatos');
+// El registro manual de dictámenes no tiene almacenamiento: no se debe confirmar algo que no se guarda.
+// Los sinodales dictaminan desde "Evaluaciones de protocolo pendientes" (evaluarProtocolo.php).
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    flash('error', csrfValid()
+        ? 'El registro manual de dictámenes aún no está disponible. Evalúa los protocolos desde "Evaluaciones de protocolo pendientes".'
+        : 'La sesión expiró. Vuelve a cargar la página e intenta de nuevo.');
+    redirect('panelProfesor.php');
 }
 
 $pageTitle = 'Panel del Profesor · CATT';
@@ -211,6 +196,7 @@ $evaluacionesPendientes = pendientesEvaluacionParaSinodal(database(), (int) $use
             <button class="modal-close" type="button" data-close-modal aria-label="Cerrar">×</button>
             <p class="eyebrow">Nuevo dictamen</p><h2 id="modal-formatos-title">Registrar dictamen de la CATT</h2><p class="modal-intro">Captura el resultado de la revisión de un alumno.</p>
             <form method="post" class="modal-form">
+                <?= csrfField() ?>
                 <input type="hidden" name="formulario" value="dictamen">
 
                 <label for="tipo_dictamen">Tipo de trámite</label>

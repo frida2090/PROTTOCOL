@@ -11,7 +11,7 @@ if (!$user) {
 }
 
 $rutaInterna = static function (?string $ruta, string $porDefecto): string {
-    if ($ruta === null || $ruta === '' || !preg_match('/^[A-Za-z0-9_./-]+(?:\?[A-Za-z0-9_.=&%-]*)?$/D', $ruta)) {
+    if ($ruta === null || $ruta === '' || !preg_match('#^[A-Za-z0-9_./-]+(?:\?[A-Za-z0-9_.=&%-]*)?$#D', $ruta)) {
         return $porDefecto;
     }
     $partes = parse_url($ruta);

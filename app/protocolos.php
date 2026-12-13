@@ -428,7 +428,7 @@ function pendientesEvaluacionParaSinodal(PDO $db, int $userId): array
         . 'FROM Formatos_Subidos fs '
         . 'JOIN Equipo_TT et ON et.EquipoId = fs.EquipoId '
         . 'JOIN Equipo_Asignacion ea ON ea.EquipoId = fs.EquipoId AND ea.Rol = \'sinodal\' AND ea.UserId = ? '
-        . "WHERE fs.Status IN ('Aprobado','AprobadoSinodales') "
+        . "WHERE fs.Status = 'Aprobado' "
         . 'AND NOT EXISTS (SELECT 1 FROM Sinodal_Evaluacion se WHERE se.FormatoId = fs.FormatoId AND se.UserId = ?) '
         . 'AND ( '
         . '    NOT EXISTS (SELECT 1 FROM Formatos_Subidos fs2 WHERE fs2.EquipoId = fs.EquipoId AND fs2.FormatoId < fs.FormatoId '
@@ -476,7 +476,9 @@ function guardarDictamen(PDO $db, int $formatoId, int $sinodalId, string $dictam
         if (!$formato) {
             throw new DomainException('El formato ya no existe.');
         }
-        if (!in_array($formato['Status'], ['Aprobado', 'AprobadoSinodales'], true)) {
+        // Solo un formato en evaluación ('Aprobado' por la CATT) admite dictámenes;
+        // uno ya aprobado por la comisión no puede reabrirse ni darse de baja.
+        if ($formato['Status'] !== 'Aprobado') {
             throw new DomainException('Este formato ya no esta en evaluacion.');
         }
         $equipoId = (int) $formato['EquipoId'];
@@ -492,6 +494,16 @@ function guardarDictamen(PDO $db, int $formatoId, int $sinodalId, string $dictam
         $yaDicto->execute([$formatoId, $sinodalId]);
         if ((int) $yaDicto->fetchColumn() > 0) {
             throw new DomainException('Ya emitiste tu dictamen sobre este formato.');
+        }
+
+        // En la 2a entrega solo re-evalúan los sinodales que rechazaron la versión anterior.
+        $versionVigente = numeroEntregaEquipo($db, $equipoId);
+        $pendientes = array_map(
+            static fn (array $sinodal): int => (int) $sinodal['UserId'],
+            sinodalesPendientesDeFormato($db, $equipoId, $formatoId, $versionVigente)
+        );
+        if (!in_array($sinodalId, $pendientes, true)) {
+            throw new DomainException('En esta entrega solo dictaminan los sinodales que rechazaron la versión anterior.');
         }
 
         $db->prepare('INSERT INTO Sinodal_Evaluacion (FormatoId, UserId, Dictamen, Observaciones, FechaRevision) VALUES (?, ?, ?, ?, ?)')
@@ -574,10 +586,19 @@ function guardarDictamen(PDO $db, int $formatoId, int $sinodalId, string $dictam
 // Sinodales que aun deben dictar sobre un formato dado.
 function sinodalesPendientesDeFormato(PDO $db, int $equipoId, int $formatoId, int $version): array
 {
-    // En la v1 dictan todos los sinodales asignados.
+    // En la v1 dictan todos los sinodales asignados que todavía no dictaminaron.
     // En la v2 (o posteriores) solo re-evaluan los que rechazaron la version anterior.
     if ($version <= 1) {
-        return sinodalesAsignados($db, $equipoId);
+        $query = $db->prepare(
+            'SELECT u.UserId, u.Nombre, u.ApellidoPaterno, u.ApellidoMaterno '
+            . 'FROM Equipo_Asignacion ea '
+            . 'JOIN Usuarios u ON u.UserId = ea.UserId '
+            . "WHERE ea.EquipoId = ? AND ea.Rol = 'sinodal' "
+            . 'AND NOT EXISTS (SELECT 1 FROM Sinodal_Evaluacion se WHERE se.FormatoId = ? AND se.UserId = ea.UserId) '
+            . 'ORDER BY u.ApellidoPaterno, u.ApellidoMaterno, u.Nombre'
+        );
+        $query->execute([$equipoId, $formatoId]);
+        return $query->fetchAll();
     }
 
     $query = $db->prepare(

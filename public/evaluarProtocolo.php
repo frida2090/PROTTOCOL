@@ -47,8 +47,16 @@ if ((int) $yaDicto->fetchColumn() > 0) {
     flash('error', 'Ya emitiste tu dictamen sobre este protocolo.');
     redirect('panelProfesor.php');
 }
-if (!in_array($formato['Status'], ['Aprobado', 'AprobadoSinodales'], true)) {
+if ($formato['Status'] !== 'Aprobado') {
     flash('error', 'Este protocolo ya no está en evaluación.');
+    redirect('panelProfesor.php');
+}
+$pendientesDelFormato = array_map(
+    static fn (array $pendiente): int => (int) $pendiente['UserId'],
+    sinodalesPendientesDeFormato($db, $equipoId, $formatoId, numeroEntregaEquipo($db, $equipoId))
+);
+if (!in_array($sinodalId, $pendientesDelFormato, true)) {
+    flash('error', 'En esta entrega solo dictaminan los sinodales que rechazaron la versión anterior.');
     redirect('panelProfesor.php');
 }
 
@@ -83,7 +91,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $observaciones = trim($_POST['observaciones'] ?? '');
     $respuestas = is_array($_POST['preguntas'] ?? null) ? $_POST['preguntas'] : [];
     $fechaEvaluacion = trim($_POST['fecha_evaluacion'] ?? date('Y-m-d'));
-    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaEvaluacion)) {
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaEvaluacion)
+        || !checkdate((int) substr($fechaEvaluacion, 5, 2), (int) substr($fechaEvaluacion, 8, 2), (int) substr($fechaEvaluacion, 0, 4))) {
         $fechaEvaluacion = date('Y-m-d');
     }
 

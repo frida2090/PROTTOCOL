@@ -13,6 +13,12 @@ if($user['rol'] !== 'admin') {
     redirect('login.php');
 }
 
+// Toda acción POST del panel exige el token CSRF de la sesión.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !csrfValid()) {
+    flash('error', 'La sesión expiró. Vuelve a cargar la página e intenta de nuevo.');
+    redirect('panelAdmin.php?modal=usuarios');
+}
+
 $rolesPermitidos = ['estudiante', 'director', 'miembroCatt', 'jefeAcademia', 'sinodal', 'profesor_seguimiento', 'admin'];
 $rolLabels = [
     'estudiante' => 'Estudiante',
@@ -379,6 +385,7 @@ $modalPermitido = in_array($modal, ['perfil', 'usuarios', 'nuevo_usuario'], true
                                 <?php if (in_array('admin', array_map('trim', explode(',', $usuario['roles'] ?? '')), true) && !(bool) $usuario['administrador_registrado']): ?><strong class="role-warning">Falta extensión Administradores</strong><?php endif; ?>
                                 <details class="role-editor"><summary>Revisar / cambiar roles</summary>
                                     <form method="post" class="role-editor-form">
+                                        <?= csrfField() ?>
                                         <input type="hidden" name="formulario" value="actualizar_roles">
                                         <input type="hidden" name="usuario_id" value="<?= (int) $usuario['id'] ?>">
                                         <?php $userRoleValues = array_filter(array_map('trim', explode(',', $usuario['roles'] ?? ''))); ?>
@@ -391,7 +398,8 @@ $modalPermitido = in_array($modal, ['perfil', 'usuarios', 'nuevo_usuario'], true
                             </td>
                             <td>
                                 <?php if ((int) $usuario['id'] !== (int) $user['id']): ?>
-                                    <form method="post" class="admin-inline-form" onsubmit="return confirm('¿Eliminar a <?= e($usuario['nombre']) ?>? Esta acción no se puede deshacer.');">
+                                    <form method="post" class="admin-inline-form" onsubmit="return confirm(<?= e((string) json_encode('¿Eliminar a ' . $usuario['nombre'] . '? Esta acción no se puede deshacer.', JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE)) ?>);">
+                                        <?= csrfField() ?>
                                         <input type="hidden" name="formulario" value="baja_usuario">
                                         <input type="hidden" name="usuario_id" value="<?= (int) $usuario['id'] ?>">
                                         <button class="admin-delete" type="submit">Eliminar usuario</button>
@@ -411,6 +419,7 @@ $modalPermitido = in_array($modal, ['perfil', 'usuarios', 'nuevo_usuario'], true
             <button class="modal-close" type="button" data-close-modal aria-label="Cerrar">×</button>
             <p class="eyebrow">Nueva cuenta</p><h2 id="modal-nuevo-usuario-title">Agregar usuario</h2><p class="modal-intro">Crea la cuenta de un nuevo usuario de la comunidad.</p>
             <form method="post" class="modal-form">
+                <?= csrfField() ?>
                 <input type="hidden" name="formulario" value="alta_usuario">
 
                 <label for="nombre">Nombre(s)</label>

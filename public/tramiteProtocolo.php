@@ -23,6 +23,9 @@ $miProtocoloInicial = $miEquipoInicial ? protocoloDelEquipo($connectionInicial, 
 $esReenvio = $miEquipoInicial !== null && $miProtocoloInicial !== null
     && in_array($miProtocoloInicial['Status'], ['Rechazado', 'RechazadoSinodales'], true);
 $esReenvioSinodales = $esReenvio && $miProtocoloInicial['Status'] === 'RechazadoSinodales';
+// Equipo registrado por la CATT (o desde el calendario) que aún no tiene protocolo.
+$esPrimeraEntregaEquipo = $miEquipoInicial !== null && $miProtocoloInicial === null;
+$equipoYaRegistrado = $esReenvio || $esPrimeraEntregaEquipo;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!csrfValid()) {
@@ -51,13 +54,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Captura el título del Trabajo Terminal (máximo 100 caracteres).';
     } elseif ($descripcion === '') {
         $error = 'Captura la descripción u objetivos del Trabajo Terminal.';
-    } elseif (!$esReenvio && (count($directores) < 1 || count($directores) > 2)) {
+    } elseif (!$equipoYaRegistrado && count($companeros) + 1 > MAX_INTEGRANTES_EQUIPO) {
+        $error = 'Un equipo de TT puede tener máximo ' . MAX_INTEGRANTES_EQUIPO . ' integrantes (tú y hasta ' . (MAX_INTEGRANTES_EQUIPO - 1) . ' compañeros).';
+    } elseif (!$equipoYaRegistrado && (count($directores) < 1 || count($directores) > 2)) {
         $error = 'Selecciona al menos un profesor director empleado (máximo dos).';
-    } elseif (!$esReenvio && $externoIncluido && count($directores) > 1) {
+    } elseif (!$equipoYaRegistrado && $externoIncluido && count($directores) > 1) {
         $error = 'Un director externo solo puede integrarse si eliges un solo director empleado.';
-    } elseif (!$esReenvio && $externoIncluido && ($externo['nombre'] === '' || $externo['paterno'] === '' || !filter_var($externo['email'], FILTER_VALIDATE_EMAIL) || $externo['organizacion'] === '')) {
+    } elseif (!$equipoYaRegistrado && $externoIncluido && ($externo['nombre'] === '' || $externo['paterno'] === '' || !filter_var($externo['email'], FILTER_VALIDATE_EMAIL) || $externo['organizacion'] === '')) {
         $error = 'Completa todos los datos del director externo (nombre, apellidos, correo y organización).';
-    } elseif (!$esReenvio && !$externoIncluido && ($externo['nombre'] !== '' || $externo['paterno'] !== '' || $externo['email'] !== '' || $externo['organizacion'] !== '')) {
+    } elseif (!$equipoYaRegistrado && !$externoIncluido && ($externo['nombre'] !== '' || $externo['paterno'] !== '' || $externo['email'] !== '' || $externo['organizacion'] !== '')) {
         $error = 'Marca la casilla del director externo para capturar sus datos, o bórralos por completo.';
     } elseif (!$archivo || ($archivo['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
         $error = 'Adjunta el archivo PDF con tu protocolo.';
@@ -87,8 +92,56 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($blob !== null && $error === null) {
         $connection = database();
 
+        // ---- Primera entrega de un equipo que la CATT registró sin documento ----
+        if ($esPrimeraEntregaEquipo) {
+            try {
+                $connection->beginTransaction();
+                $equipoId = (int) $miEquipoInicial['EquipoId'];
+
+                $equipoQuery = $connection->prepare('SELECT EquipoId FROM Equipo_TT WHERE EquipoId = ? FOR UPDATE');
+                $equipoQuery->execute([$equipoId]);
+                if ($equipoQuery->fetchColumn() === false) {
+                    throw new DomainException('Tu equipo ya no existe. Vuelve a cargar la página.');
+                }
+                $existeQuery = $connection->prepare('SELECT COUNT(*) FROM Formatos_Subidos WHERE EquipoId = ?');
+                $existeQuery->execute([$equipoId]);
+                if ((int) $existeQuery->fetchColumn() > 0) {
+                    throw new DomainException('Tu equipo ya envió su protocolo.');
+                }
+
+                $connection->prepare('UPDATE Equipo_TT SET TituloProtocolo = ?, Descripcion = ? WHERE EquipoId = ?')
+                    ->execute([$titulo, $descripcion, $equipoId]);
+                $insert = $connection->prepare('INSERT INTO Formatos_Subidos (EquipoId, TipoFormatoId, FormatoSubido, Status) VALUES (?, ?, ?, ?)');
+                $insert->bindValue(1, $equipoId, PDO::PARAM_INT);
+                $insert->bindValue(2, asegurarCatalogoProtocolo($connection), PDO::PARAM_INT);
+                $insert->bindValue(3, $blob, PDO::PARAM_LOB);
+                $insert->bindValue(4, 'Pendiente');
+                $insert->execute();
+
+                notificarUsuarios(
+                    $connection,
+                    usuariosConRoles($connection, ['miembroCatt', 'jefeAcademia']),
+                    'Nuevo protocolo para revisión',
+                    'Un equipo registrado por la CATT envió su protocolo y está pendiente de revisión.',
+                    'accion_requerida',
+                    'panelMiembroCatt.php?modal=revisiones'
+                );
+                $connection->commit();
+                flash('success', 'Tu protocolo fue enviado. La CATT revisará el documento.');
+                redirect('panelAlumno.php');
+            } catch (DomainException $exception) {
+                if ($connection->inTransaction()) {
+                    $connection->rollBack();
+                }
+                $error = $exception->getMessage();
+            } catch (PDOException $exception) {
+                if ($connection->inTransaction()) {
+                    $connection->rollBack();
+                }
+                $error = 'No fue posible enviar el protocolo. Revisa la conexión con la base de datos.';
+            }
         // ---- Reenvío de un protocolo ya rechazado (por CATT o por sinodales) ----
-        if ($esReenvio) {
+        } elseif ($esReenvio) {
             try {
                 $connection->beginTransaction();
 
@@ -307,7 +360,14 @@ require __DIR__ . '/../app/views/header.php';
 
     <?php if ($error): ?><div class="alert alert-error"><?= e($error) ?></div><?php endif; ?>
 
-    <?php if ($esReenvio): ?>
+    <?php if ($esPrimeraEntregaEquipo): ?>
+        <div class="form-panel wide-panel protocol-status-panel">
+            <p class="eyebrow">Primera entrega del protocolo</p>
+            <h2><?= e($miEquipoInicial['TituloProtocolo']) ?></h2>
+            <p class="protocol-status-line"><span class="status-chip status-chip--pendiente">Equipo registrado sin protocolo</span></p>
+            <?php renderEquipoDetalle($miEquipoInicial); ?>
+            <p class="form-note">La CATT ya registró tu equipo y a sus académicos. Adjunta el PDF del protocolo para enviarlo a revisión.</p>
+    <?php elseif ($esReenvio): ?>
         <div class="form-panel wide-panel protocol-status-panel">
             <p class="eyebrow">Corrección de protocolo</p>
             <h2><?= e($miEquipoInicial['TituloProtocolo']) ?></h2>
@@ -339,7 +399,8 @@ require __DIR__ . '/../app/views/header.php';
             <?php else: ?>
                 <p class="form-note">Corrige tu protocolo según las observaciones y vuelve a enviarlo. La CATT lo revisará de nuevo.</p>
             <?php endif; ?>
-
+    <?php endif; ?>
+    <?php if ($equipoYaRegistrado): ?>
             <form method="post" class="form-grid protocol-form" enctype="multipart/form-data" novalidate>
                 <?= csrfField() ?>
                 <input type="hidden" name="reenvio" value="1">
@@ -347,10 +408,10 @@ require __DIR__ . '/../app/views/header.php';
                 <div class="field field-full"><label for="titulo">Título del Trabajo Terminal</label><input id="titulo" name="titulo" maxlength="100" required value="<?= e($_POST['titulo'] ?? $miEquipoInicial['TituloProtocolo']) ?>"></div>
                 <div class="field field-full"><label for="descripcion">Descripción u objetivos</label><textarea id="descripcion" name="descripcion" rows="4" required><?= e($_POST['descripcion'] ?? $miEquipoInicial['Descripcion']) ?></textarea></div>
                 <div class="field field-full">
-                    <label for="archivo">Nueva versión del PDF <span class="field-hint">(máximo 10 MB)</span></label>
+                    <label for="archivo"><?= $esPrimeraEntregaEquipo ? 'Archivo del protocolo' : 'Nueva versión del PDF' ?> <span class="field-hint">(máximo 10 MB)</span></label>
                     <input id="archivo" name="archivo" type="file" accept="application/pdf,.pdf" class="file-input" required>
                 </div>
-                <div class="field-full"><button class="button button-primary" type="submit"><?= $esReenvioSinodales ? 'Enviar segunda entrega' : 'Reenviar protocolo corregido' ?> <span>→</span></button></div>
+                <div class="field-full"><button class="button button-primary" type="submit"><?= $esPrimeraEntregaEquipo ? 'Enviar protocolo a la CATT' : ($esReenvioSinodales ? 'Enviar segunda entrega' : 'Reenviar protocolo corregido') ?> <span>→</span></button></div>
             </form>
             <p class="form-note">Integrantes, directores y sinodales permanecen fijos; solo se actualiza el documento, el título y la descripción.</p>
             <p class="form-note"><a href="panelAlumno.php">Cancelar y volver a mi panel</a></p>
